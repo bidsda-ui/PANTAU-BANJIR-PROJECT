@@ -1,19 +1,22 @@
-import { ExternalLink, ImageOff, Pencil, Save, X } from 'lucide-react';
+import { CloudUpload, ExternalLink, ImageOff, Pencil, Save, X } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { BLUEPRINT_LIMITS, type MonitoringReport } from '../types';
 import {
   formatMeasurement,
   formatNumericDate,
+  formatRenamedPhotoFilename,
   getReportThumbs,
   isDirectImageUrl,
   isSafeHttpUrl,
 } from '../lib/validation';
+import { dataUrlToImageFile } from '../lib/googleDrive';
 
 interface DocumentationModalProps {
   report: MonitoringReport | null;
   isAdmin: boolean;
   onClose: () => void;
   onUpdateDocumentationUrl: (reportId: string, nextUrl: string) => Promise<void>;
+  onUploadReportPhotosToDrive?: (reportId: string, files: File[]) => Promise<unknown>;
 }
 
 export function DocumentationModal({
@@ -21,6 +24,7 @@ export function DocumentationModal({
   isAdmin,
   onClose,
   onUpdateDocumentationUrl,
+  onUploadReportPhotosToDrive,
 }: DocumentationModalProps) {
   const [imgFailed, setImgFailed] = useState(false);
   const [activePhotoIdx, setActivePhotoIdx] = useState(0);
@@ -28,6 +32,8 @@ export function DocumentationModal({
   const [urlInput, setUrlInput] = useState('');
   const [urlError, setUrlError] = useState<string | null>(null);
   const [isSavingUrl, setIsSavingUrl] = useState(false);
+  const [isUploadingDrive, setIsUploadingDrive] = useState(false);
+  const [driveSyncMsg, setDriveSyncMsg] = useState<string | null>(null);
 
   useEffect(() => {
     setImgFailed(false);
@@ -35,6 +41,7 @@ export function DocumentationModal({
     setIsEditingUrl(false);
     setUrlInput(report?.dokumentasiUrl ?? '');
     setUrlError(null);
+    setDriveSyncMsg(null);
   }, [report]);
 
   if (!report) return null;
@@ -71,6 +78,41 @@ export function DocumentationModal({
       setUrlError('Gagal memperbarui tautan Google Drive.');
     } finally {
       setIsSavingUrl(false);
+    }
+  };
+
+  const handleUploadToDrive = async () => {
+    if (!report || !onUploadReportPhotosToDrive || thumbs.length === 0) return;
+    setUrlError(null);
+    setDriveSyncMsg(null);
+    const files = thumbs
+      .map((src, idx) => {
+        const filename = formatRenamedPhotoFilename(
+          report.tanggal,
+          report.titikPantau,
+          'photo.jpg',
+          thumbs.length > 1 ? idx + 1 : undefined,
+        );
+        return dataUrlToImageFile(src, filename);
+      })
+      .filter((f): f is File => f !== null);
+
+    if (files.length === 0) {
+      setUrlError('Tidak ada berkas foto yang dapat diunggah ke Google Drive.');
+      return;
+    }
+    setIsUploadingDrive(true);
+    try {
+      await onUploadReportPhotosToDrive(report.id, files);
+      setDriveSyncMsg(`${files.length} foto berhasil diunggah ke Google Drive.`);
+    } catch (err) {
+      setUrlError(
+        err instanceof Error
+          ? err.message
+          : 'Gagal mengunggah foto ke Google Drive.',
+      );
+    } finally {
+      setIsUploadingDrive(false);
     }
   };
 
@@ -149,7 +191,7 @@ export function DocumentationModal({
                 </div>
               )}
             </div>
-          ) : hasSafeUrl ? (
+          ) : hasSafeUrl && isAdmin ? (
             <div className="rounded-md border border-slate-200 bg-slate-50 px-5 py-8 text-center">
               <ImageOff className="w-6 h-6 text-slate-400 mx-auto mb-2" />
               <p className="text-xs text-slate-600 mb-3">
@@ -167,7 +209,7 @@ export function DocumentationModal({
             </div>
           ) : (
             <div className="rounded-md border border-dashed border-slate-300 bg-slate-50 px-5 py-6 text-center text-xs text-slate-500">
-              Belum ada tautan Google Drive yang terpasang pada laporan ini.
+              Pratinjau foto belum tersedia untuk laporan ini.
             </div>
           )}
 
@@ -189,7 +231,7 @@ export function DocumentationModal({
                   <span className="text-xs font-mono text-slate-500 truncate max-w-[320px]">
                     {hasSafeUrl ? report.dokumentasiUrl : 'Tautan GDrive belum diatur'}
                   </span>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
                     {hasSafeUrl && (
                       <a
                         href={report.dokumentasiUrl}
@@ -200,6 +242,19 @@ export function DocumentationModal({
                         Buka
                         <ExternalLink className="w-3.5 h-3.5" />
                       </a>
+                    )}
+                    {onUploadReportPhotosToDrive && thumbs.length > 0 && (
+                      <button
+                        type="button"
+                        disabled={isUploadingDrive}
+                        onClick={() => void handleUploadToDrive()}
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-white bg-[#1254a1] rounded-md hover:bg-[#0b3d7a] disabled:opacity-60 cursor-pointer"
+                      >
+                        <CloudUpload className="w-3.5 h-3.5" />
+                        {isUploadingDrive
+                          ? 'Mengunggah...'
+                          : `Upload ke GDrive (${thumbs.length})`}
+                      </button>
                     )}
                     <button
                       type="button"
@@ -214,6 +269,14 @@ export function DocumentationModal({
                       Ganti Tautan GDrive
                     </button>
                   </div>
+                  {driveSyncMsg && (
+                    <p className="w-full text-[11px] font-medium text-emerald-700 bg-emerald-50 border border-emerald-200 rounded-md px-2.5 py-1.5">
+                      {driveSyncMsg}
+                    </p>
+                  )}
+                  {urlError && !isEditingUrl && (
+                    <p className="w-full text-[11px] text-red-600">{urlError}</p>
+                  )}
                 </div>
               ) : (
                 <form onSubmit={handleSaveUrl} noValidate className="space-y-2.5">
@@ -257,19 +320,8 @@ export function DocumentationModal({
           )}
 
           {!isAdmin && hasSafeUrl && (
-            <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-3">
-              <span className="text-xs font-mono text-slate-500 truncate">
-                {report.dokumentasiUrl}
-              </span>
-              <a
-                href={report.dokumentasiUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-xs font-medium text-[#1254a1] hover:text-[#0b3d7a] whitespace-nowrap shrink-0"
-              >
-                Buka Asli
-                <ExternalLink className="w-3.5 h-3.5" />
-              </a>
+            <div className="pt-3 border-t border-slate-100 text-[11px] text-slate-400">
+              Tautan berkas dikelola oleh Admin.
             </div>
           )}
         </div>

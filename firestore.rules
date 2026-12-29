@@ -150,6 +150,7 @@ service cloud.firestore {
           'role',
           'assignedStation',
           'assignedStations',
+          'avatarThumb',
           'canGrantLogin',
           'canEditReports',
           'canCreateReports',
@@ -169,6 +170,7 @@ service cloud.firestore {
         && data.role is string && data.role in ['admin', 'upt', 'petugas']
         && (!('assignedStation' in data) || (data.assignedStation is string && data.assignedStation.size() <= 120))
         && (!('assignedStations' in data) || (data.assignedStations is list && data.assignedStations.size() <= 60))
+        && (!('avatarThumb' in data) || isValidAvatarThumb(data.avatarThumb))
         && data.canGrantLogin is bool
         && data.canEditReports is bool
         && data.canCreateReports is bool
@@ -184,6 +186,12 @@ service cloud.firestore {
     function isValidThumb(val) {
       return val is string
         && val.size() <= 120000
+        && (val == '' || val.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$'));
+    }
+
+    function isValidAvatarThumb(val) {
+      return val is string
+        && val.size() <= 60000
         && (val == '' || val.matches('^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$'));
     }
 
@@ -347,6 +355,7 @@ service cloud.firestore {
           'role',
           'assignedStation',
           'assignedStations',
+          'avatarThumb',
           'canGrantLogin',
           'canEditReports',
           'canCreateReports',

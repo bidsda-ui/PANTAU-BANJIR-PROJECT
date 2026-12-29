@@ -1,5 +1,14 @@
-import { useMemo, useState, type Dispatch, type FormEvent, type SetStateAction } from 'react';
 import {
+  useMemo,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type Dispatch,
+  type FormEvent,
+  type SetStateAction,
+} from 'react';
+import {
+  Camera,
   Check,
   Copy,
   Eye,
@@ -12,6 +21,7 @@ import {
   Search,
   ShieldCheck,
   Trash2,
+  Upload,
   UserPlus,
   X,
 } from 'lucide-react';
@@ -27,6 +37,7 @@ import {
   UserRole,
 } from '../types';
 import {
+  compressImageToAvatar,
   generateStrongPassword,
   getAppShareUrl,
   isValidEmailFormat,
@@ -59,6 +70,7 @@ interface AccessManagerViewProps {
   onAssignBatchUsername: (items: BatchUsernameCredential[]) => Promise<BatchProvisionResult>;
   onToggleActive: (grant: AccessGrant, nextActive: boolean) => Promise<void>;
   onUpdateStations: (grant: AccessGrant, assignedStations: string[]) => Promise<void>;
+  onUpdateAvatar: (grant: AccessGrant, avatarThumb: string) => Promise<void>;
   onRevokeGrant: (grantId: string) => Promise<void>;
   onCopyInviteSuccess: (message: string) => void;
 }
@@ -118,6 +130,7 @@ export function AccessManagerView({
   onAssignBatchUsername,
   onToggleActive,
   onUpdateStations,
+  onUpdateAvatar,
   onRevokeGrant,
   onCopyInviteSuccess,
 }: AccessManagerViewProps) {
@@ -153,6 +166,14 @@ export function AccessManagerView({
   ]);
   const [stationEditSaving, setStationEditSaving] = useState(false);
   const [stationEditError, setStationEditError] = useState<string | null>(null);
+
+  // Dedicated Profile Photo modal (Admin can upload/replace/remove avatar for any account)
+  const [avatarEditGrant, setAvatarEditGrant] = useState<AccessGrant | null>(null);
+  const [avatarDraft, setAvatarDraft] = useState<string>('');
+  const [avatarSaving, setAvatarSaving] = useState(false);
+  const [avatarProcessing, setAvatarProcessing] = useState(false);
+  const [avatarError, setAvatarError] = useState<string | null>(null);
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
 
   const mapStationOptions = useMemo(() => {
     const names = new Set<string>();
@@ -271,6 +292,59 @@ export function AccessManagerView({
       setStationEditError(err instanceof Error ? err.message : 'Gagal menyimpan titik pantau.');
     } finally {
       setStationEditSaving(false);
+    }
+  };
+
+  const openAvatarEditor = (grant: AccessGrant) => {
+    setAvatarEditGrant(grant);
+    setAvatarDraft(grant.avatarThumb ?? '');
+    setAvatarError(null);
+    setAvatarProcessing(false);
+  };
+
+  const closeAvatarEditor = () => {
+    setAvatarEditGrant(null);
+    setAvatarDraft('');
+    setAvatarError(null);
+    setAvatarProcessing(false);
+  };
+
+  const handleAvatarFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setAvatarError('Pilih file gambar (JPG, PNG, atau WebP).');
+      return;
+    }
+    setAvatarProcessing(true);
+    setAvatarError(null);
+    try {
+      const compressed = await compressImageToAvatar(file, 180);
+      if (!compressed) {
+        setAvatarError('Gambar gagal diproses atau terlalu besar. Gunakan foto lain.');
+        return;
+      }
+      setAvatarDraft(compressed);
+    } catch {
+      setAvatarError('Gagal membaca file gambar.');
+    } finally {
+      setAvatarProcessing(false);
+    }
+  };
+
+  const handleSaveAvatar = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!avatarEditGrant) return;
+    setAvatarSaving(true);
+    setAvatarError(null);
+    try {
+      await onUpdateAvatar(avatarEditGrant, avatarDraft);
+      closeAvatarEditor();
+    } catch (err) {
+      setAvatarError(err instanceof Error ? err.message : 'Gagal menyimpan foto profil.');
+    } finally {
+      setAvatarSaving(false);
     }
   };
 
@@ -725,7 +799,50 @@ export function AccessManagerView({
                 return (
                   <tr key={slot.slotId} className="h-12 hover:bg-slate-50/70 transition-colors">
                     <td className="px-4 py-2.5 font-semibold text-slate-900 whitespace-nowrap">
-                      {slot.slotLabel}
+                      <div className="flex items-center gap-2.5">
+                        {grant ? (
+                          <button
+                            type="button"
+                            onClick={() => openAvatarEditor(grant)}
+                            title={`Unggah / ganti foto profil ${slot.slotLabel}`}
+                            aria-label={`Ubah foto profil ${slot.slotLabel}`}
+                            className="relative group w-8 h-8 rounded-full shrink-0 overflow-hidden border border-slate-200 bg-slate-100 hover:border-[#1254a1] focus:outline-none focus:ring-2 focus:ring-[#1254a1]/40 transition-colors cursor-pointer"
+                          >
+                            {grant.avatarThumb ? (
+                              <img
+                                src={grant.avatarThumb}
+                                alt={slot.slotLabel}
+                                className="w-full h-full object-cover"
+                              />
+                            ) : (
+                              <span className="w-full h-full flex items-center justify-center text-xs font-bold text-[#0b3d7a] bg-blue-50">
+                                {slot.slotLabel.charAt(0).toUpperCase()}
+                              </span>
+                            )}
+                            <span className="absolute inset-0 bg-slate-900/50 text-white flex items-center justify-center opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity">
+                              <Camera className="w-3.5 h-3.5" />
+                            </span>
+                          </button>
+                        ) : (
+                          <div className="w-8 h-8 rounded-full shrink-0 border border-dashed border-slate-200 bg-slate-50 text-slate-400 flex items-center justify-center text-xs font-semibold">
+                            {slot.slotLabel.charAt(0).toUpperCase()}
+                          </div>
+                        )}
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="truncate">{slot.slotLabel}</span>
+                          {grant && (
+                            <button
+                              type="button"
+                              onClick={() => openAvatarEditor(grant)}
+                              title="Unggah foto profil"
+                              aria-label={`Unggah foto profil ${slot.slotLabel}`}
+                              className="p-1 text-slate-400 hover:text-[#0b3d7a] hover:bg-blue-50 rounded shrink-0 cursor-pointer"
+                            >
+                              <Camera className="w-3 h-3" />
+                            </button>
+                          )}
+                        </div>
+                      </div>
                     </td>
                     <td className="px-4 py-2.5 max-w-[210px]">
                       {accountDisplay ? (
@@ -1201,6 +1318,135 @@ export function AccessManagerView({
                   className="px-4 py-2 text-sm font-semibold text-white bg-[#0b3d7a] rounded-md hover:bg-[#1254a1] disabled:opacity-60 cursor-pointer"
                 >
                   {stationEditSaving ? 'Menyimpan...' : 'Simpan Titik'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Upload / replace / remove profile photo modal (Admin only) */}
+      {avatarEditGrant && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="avatar-edit-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 animate-bd-fade"
+          onClick={closeAvatarEditor}
+        >
+          <div
+            className="w-full max-w-sm bg-white border border-slate-200 rounded-lg overflow-hidden animate-bd-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <h3
+                  id="avatar-edit-title"
+                  className="font-display text-base font-semibold text-slate-900 truncate"
+                >
+                  Foto Profil — {avatarEditGrant.slotLabel}
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5 truncate">
+                  Akun:{' '}
+                  <span className="font-mono">
+                    {avatarEditGrant.username || avatarEditGrant.email}
+                  </span>
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Tutup dialog"
+                onClick={closeAvatarEditor}
+                className="p-1.5 text-slate-500 hover:bg-slate-100 rounded-md cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={(e) => void handleSaveAvatar(e)} className="p-6 space-y-5">
+              <div className="flex flex-col items-center gap-4">
+                <div className="w-24 h-24 rounded-full overflow-hidden border-2 border-slate-200 bg-slate-100 flex items-center justify-center shadow-inner">
+                  {avatarDraft ? (
+                    <img
+                      src={avatarDraft}
+                      alt={`Pratinjau foto profil ${avatarEditGrant.slotLabel}`}
+                      className="w-full h-full object-cover"
+                    />
+                  ) : (
+                    <span className="text-3xl font-bold text-[#0b3d7a] bg-blue-50 w-full h-full flex items-center justify-center">
+                      {avatarEditGrant.slotLabel.charAt(0).toUpperCase()}
+                    </span>
+                  )}
+                </div>
+
+                <input
+                  ref={avatarInputRef}
+                  type="file"
+                  accept="image/*"
+                  onChange={(e) => void handleAvatarFileChange(e)}
+                  className="sr-only"
+                  aria-label="Pilih file foto profil"
+                />
+
+                <div className="flex flex-wrap items-center justify-center gap-2">
+                  <button
+                    type="button"
+                    disabled={avatarProcessing || avatarSaving}
+                    onClick={() => avatarInputRef.current?.click()}
+                    className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-[#0b3d7a] bg-blue-50 border border-blue-200 rounded-md hover:bg-blue-100 disabled:opacity-60 cursor-pointer"
+                  >
+                    <Upload className="w-3.5 h-3.5" />
+                    {avatarProcessing
+                      ? 'Memproses...'
+                      : avatarDraft
+                        ? 'Ganti Foto'
+                        : 'Pilih / Unggah Foto'}
+                  </button>
+                  {avatarDraft && (
+                    <button
+                      type="button"
+                      disabled={avatarProcessing || avatarSaving}
+                      onClick={() => {
+                        setAvatarDraft('');
+                        setAvatarError(null);
+                      }}
+                      className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-red-700 bg-white border border-red-200 rounded-md hover:bg-red-50 disabled:opacity-60 cursor-pointer"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      Hapus Foto
+                    </button>
+                  )}
+                </div>
+
+                <p className="text-[11px] text-slate-500 text-center leading-relaxed">
+                  Format JPG, PNG, atau WebP. Foto otomatis dipotong persegi dan dikompresi agar cepat dimuat.
+                </p>
+              </div>
+
+              {avatarError && (
+                <p
+                  role="alert"
+                  className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2"
+                >
+                  {avatarError}
+                </p>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  disabled={avatarSaving}
+                  onClick={closeAvatarEditor}
+                  className="px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={avatarSaving || avatarProcessing}
+                  className="px-4 py-2 text-sm font-semibold text-white bg-[#0b3d7a] rounded-md hover:bg-[#1254a1] disabled:opacity-60 cursor-pointer"
+                >
+                  {avatarSaving ? 'Menyimpan...' : 'Simpan Foto'}
                 </button>
               </div>
             </form>

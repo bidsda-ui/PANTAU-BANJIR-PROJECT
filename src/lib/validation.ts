@@ -258,6 +258,51 @@ export function compressImageToThumbnail(
   });
 }
 
+export function compressImageToAvatar(
+  file: File,
+  size = 180,
+): Promise<string> {
+  return new Promise((resolve) => {
+    const objectUrl = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const minSide = Math.max(1, Math.min(img.width, img.height));
+        const sx = Math.floor((img.width - minSide) / 2);
+        const sy = Math.floor((img.height - minSide) / 2);
+        const canvas = document.createElement('canvas');
+        canvas.width = size;
+        canvas.height = size;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve('');
+          return;
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, size, size);
+        ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+        let dataUrl = canvas.toDataURL('image/jpeg', 0.82);
+        if (dataUrl.length > BLUEPRINT_LIMITS.AVATAR_THUMB_MAX) {
+          dataUrl = canvas.toDataURL('image/jpeg', 0.62);
+        }
+        if (dataUrl.length > BLUEPRINT_LIMITS.AVATAR_THUMB_MAX) {
+          dataUrl = canvas.toDataURL('image/jpeg', 0.42);
+        }
+        resolve(dataUrl.length <= BLUEPRINT_LIMITS.AVATAR_THUMB_MAX ? dataUrl : '');
+      } catch {
+        resolve('');
+      } finally {
+        URL.revokeObjectURL(objectUrl);
+      }
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(objectUrl);
+      resolve('');
+    };
+    img.src = objectUrl;
+  });
+}
+
 export function getAppShareUrl(): string {
   if (typeof window === 'undefined') return '';
   return `${window.location.origin}${window.location.pathname}`;

@@ -3,6 +3,8 @@ import {
   createUserWithEmailAndPassword,
   getAuth,
   GoogleAuthProvider,
+  onAuthStateChanged,
+  reauthenticateWithPopup,
   signInWithEmailAndPassword,
   signInWithPopup,
   signOut,
@@ -17,8 +19,40 @@ const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
 export const auth = getAuth(app);
 
+export const GOOGLE_DRIVE_SCOPES = ['https://www.googleapis.com/auth/drive.file'] as const;
+
 export const googleProvider = new GoogleAuthProvider();
+GOOGLE_DRIVE_SCOPES.forEach((scope) => googleProvider.addScope(scope));
 googleProvider.setCustomParameters({ prompt: 'select_account' });
+
+// Strictly in-memory OAuth access token cache (never persisted to web storage).
+let cachedDriveAccessToken: string | null = null;
+let cachedDriveTokenUid: string | null = null;
+
+onAuthStateChanged(auth, (currentUser) => {
+  if (!currentUser || (cachedDriveTokenUid && currentUser.uid !== cachedDriveTokenUid)) {
+    cachedDriveAccessToken = null;
+    cachedDriveTokenUid = null;
+  }
+});
+
+export function getDriveAccessToken(): string | null {
+  if (!auth.currentUser || cachedDriveTokenUid !== auth.currentUser.uid) {
+    return null;
+  }
+  return cachedDriveAccessToken;
+}
+
+export function clearDriveAccessToken(): void {
+  cachedDriveAccessToken = null;
+  cachedDriveTokenUid = null;
+}
+
+export function isCurrentUserGoogleAccount(): boolean {
+  const user = auth.currentUser;
+  if (!user) return false;
+  return user.providerData.some((p) => p.providerId === 'google.com');
+}
 
 const SECONDARY_APP_NAME = 'adminProvisioner';
 
@@ -125,7 +159,46 @@ export async function testConnection(): Promise<void> {
 }
 
 export async function signInWithGoogle() {
-  return signInWithPopup(auth, googleProvider);
+  const result = await signInWithPopup(auth, googleProvider);
+  const credential = GoogleAuthProvider.credentialFromResult(result);
+  if (credential?.accessToken) {
+    cachedDriveAccessToken = credential.accessToken;
+    cachedDriveTokenUid = result.user.uid;
+  }
+  return result;
+}
+
+/**
+ * Ensures an in-memory Google Drive access token is available for the active
+ * Google-authenticated user, prompting a popup only when needed.
+ */
+export async function ensureDriveAccessToken(forceRefresh = false): Promise<string> {
+  const currentUser = auth.currentUser;
+  if (!currentUser) {
+    throw new Error('Silakan masuk dengan akun Google terlebih dahulu.');
+  }
+  if (!forceRefresh && cachedDriveAccessToken && cachedDriveTokenUid === currentUser.uid) {
+    return cachedDriveAccessToken;
+  }
+  if (!isCurrentUserGoogleAccount()) {
+    throw new Error(
+      'Upload otomatis ke Google Drive memerlukan akun Google (Admin). Akun username/password dapat menggunakan tombol Unduh.',
+    );
+  }
+  const driveProvider = new GoogleAuthProvider();
+  GOOGLE_DRIVE_SCOPES.forEach((scope) => driveProvider.addScope(scope));
+  driveProvider.setCustomParameters({
+    prompt: 'consent',
+    ...(currentUser.email ? { login_hint: currentUser.email } : {}),
+  });
+  const result = await reauthenticateWithPopup(currentUser, driveProvider);
+  const credential = GoogleAuthProvider.credentialFromResult(result);
+  if (!credential?.accessToken) {
+    throw new Error('Tidak dapat memperoleh izin akses Google Drive. Silakan coba lagi.');
+  }
+  cachedDriveAccessToken = credential.accessToken;
+  cachedDriveTokenUid = result.user.uid;
+  return cachedDriveAccessToken;
 }
 
 export async function signInWithUsernamePassword(
@@ -158,5 +231,6 @@ export async function provisionUsernameAuthAccount(
 }
 
 export async function signOutUser() {
+  clearDriveAccessToken();
   return signOut(auth);
 }

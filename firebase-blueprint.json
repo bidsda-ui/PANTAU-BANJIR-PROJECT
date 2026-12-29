@@ -93,6 +93,12 @@
           "maxItems": 60,
           "description": "Daftar satu atau lebih titik pantau yang ditugaskan ke akun ini."
         },
+        "avatarThumb": {
+          "type": "string",
+          "maxLength": 60000,
+          "pattern": "^(|data:image\\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+)$",
+          "description": "Foto profil akun terkompresi (JPEG/PNG/WebP base64) yang diunggah oleh Admin."
+        },
         "canGrantLogin": {
           "type": "boolean",
           "description": "Hak memberikan akses login."

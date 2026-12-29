@@ -283,6 +283,37 @@ export async function updateAccessGrantStations(
   }
 }
 
+function sanitizeAvatarThumb(raw?: string): string {
+  if (typeof raw !== 'string') return '';
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (trimmed.length > BLUEPRINT_LIMITS.AVATAR_THUMB_MAX) return '';
+  if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(trimmed)) return '';
+  return trimmed;
+}
+
+export async function updateAccessGrantAvatar(
+  adminUid: string,
+  grant: AccessGrant,
+  rawAvatar: string,
+): Promise<string> {
+  const path = `accessGrants/${grant.id}`;
+  const cleanAvatar = sanitizeAvatarThumb(rawAvatar);
+  if (rawAvatar.trim() && !cleanAvatar) {
+    throw new Error('Format atau ukuran foto profil tidak valid. Gunakan gambar JPG/PNG/WebP yang lebih kecil.');
+  }
+  try {
+    await updateDoc(doc(db, 'accessGrants', grant.id), {
+      avatarThumb: cleanAvatar,
+      assignedBy: adminUid,
+      updatedAt: serverTimestamp(),
+    });
+    return cleanAvatar;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function revokeAccessGrant(grantId: string): Promise<void> {
   const path = `accessGrants/${grantId}`;
   try {

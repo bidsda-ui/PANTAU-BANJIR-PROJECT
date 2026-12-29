@@ -11,6 +11,7 @@ import {
 import {
   BarChart3,
   ClipboardPlus,
+  CloudUpload,
   Download,
   Lock,
   LogOut,
@@ -26,14 +27,24 @@ import {
 } from 'lucide-react';
 import {
   auth,
+  clearDriveAccessToken,
   db,
+  ensureDriveAccessToken,
   handleFirestoreError,
+  isCurrentUserGoogleAccount,
   signInWithGoogle,
   signInWithUsernamePassword,
   signOutUser,
   testConnection,
   translateAuthError,
 } from './lib/firebase';
+import {
+  DEFAULT_GDRIVE_FOLDER_URL,
+  DriveApiError,
+  findOrCreateAppDriveFolder,
+  resolveTargetDriveFolder,
+  uploadPhotoToDrive,
+} from './lib/googleDrive';
 import {
   assignEmailToSlot,
   type BatchUsernameCredential,
@@ -52,6 +63,7 @@ import {
   saveGdriveFolderUrl,
   seedSampleReports,
   toggleAccessGrantActive,
+  updateAccessGrantAvatar,
   updateAccessGrantStations,
   updateReport,
   updateReportDocumentationUrl,
@@ -63,7 +75,9 @@ import {
   extractUsernameFromEmail,
   getCurrentTimeHHMM,
   getHariFromIsoDate,
+  getReportThumbs,
   getTodayIsoDate,
+  isSafeHttpUrl,
 } from './lib/validation';
 import {
   type AccessGrant,
@@ -89,6 +103,7 @@ import { ReportsTable } from './components/ReportsTable';
 import { ReportDetailDrawer } from './components/ReportDetailDrawer';
 import { DocumentationModal } from './components/DocumentationModal';
 import { GdriveFolderModal } from './components/GdriveFolderModal';
+import { DriveBulkSyncView } from './components/DriveBulkSyncView';
 import { LocationsSummaryView } from './components/LocationsSummaryView';
 import { AccessManagerView } from './components/AccessManagerView';
 import { WaterDashboard } from './components/WaterDashboard';
@@ -103,6 +118,7 @@ interface ActiveSessionRole {
   username: string;
   assignedStation: string;
   assignedStations: string[];
+  avatarThumb: string;
   permissions: RolePermissions;
 }
 
@@ -128,6 +144,7 @@ function WorkspaceApp() {
     username: '',
     assignedStation: '',
     assignedStations: [],
+    avatarThumb: '',
     permissions: NO_PERMISSIONS,
   });
 
@@ -145,7 +162,7 @@ function WorkspaceApp() {
   const [isSidebarHidden, setIsSidebarHidden] = useState(false);
   const [selectedReport, setSelectedReport] = useState<MonitoringReport | null>(null);
   const [docModalReport, setDocModalReport] = useState<MonitoringReport | null>(null);
-  const [gdriveFolderUrl, setGdriveFolderUrl] = useState('');
+  const [gdriveFolderUrl, setGdriveFolderUrl] = useState(DEFAULT_GDRIVE_FOLDER_URL);
   const [isGdriveModalOpen, setIsGdriveModalOpen] = useState(false);
   const [isExportMenuOpen, setIsExportMenuOpen] = useState(false);
   const [prefillDraft, setPrefillDraft] = useState<ReportDraftInput | null>(null);
@@ -206,12 +223,13 @@ function WorkspaceApp() {
           username: '',
           assignedStation: '',
           assignedStations: [],
+          avatarThumb: '',
           permissions: NO_PERMISSIONS,
         });
         setReports([]);
         setAllGrants([]);
         setStationPins([]);
-        setGdriveFolderUrl('');
+        setGdriveFolderUrl(DEFAULT_GDRIVE_FOLDER_URL);
         setIsGdriveModalOpen(false);
         didSetInitialTabRef.current = false;
       }
@@ -237,6 +255,7 @@ function WorkspaceApp() {
         username: userEmail,
         assignedStation: '',
         assignedStations: [],
+        avatarThumb: '',
         permissions: ROLE_PERMISSION_MATRIX[UserRole.ADMIN],
       });
       return;
@@ -257,6 +276,7 @@ function WorkspaceApp() {
             username: extractUsernameFromEmail(userEmail),
             assignedStation: '',
             assignedStations: [],
+            avatarThumb: '',
             permissions: NO_PERMISSIONS,
           });
           return;
@@ -283,6 +303,7 @@ function WorkspaceApp() {
             username: resolvedUsername,
             assignedStation: resolvedStation,
             assignedStations: resolvedStations,
+            avatarThumb: typeof data.avatarThumb === 'string' ? data.avatarThumb : '',
             permissions: NO_PERMISSIONS,
           });
           return;
@@ -296,6 +317,7 @@ function WorkspaceApp() {
           username: resolvedUsername,
           assignedStation: resolvedStation,
           assignedStations: resolvedStations,
+          avatarThumb: typeof data.avatarThumb === 'string' ? data.avatarThumb : '',
           permissions: ROLE_PERMISSION_MATRIX[data.role] ?? NO_PERMISSIONS,
         });
       },
@@ -372,7 +394,7 @@ function WorkspaceApp() {
   // Live subscription to global Google Drive upload folder setting
   useEffect(() => {
     if (!authReady || !uid || !session.authorized) {
-      setGdriveFolderUrl('');
+      setGdriveFolderUrl(DEFAULT_GDRIVE_FOLDER_URL);
       return;
     }
     const path = 'settings/appConfig';
@@ -380,11 +402,15 @@ function WorkspaceApp() {
       doc(db, 'settings', 'appConfig'),
       (snap) => {
         if (!snap.exists()) {
-          setGdriveFolderUrl('');
+          setGdriveFolderUrl(DEFAULT_GDRIVE_FOLDER_URL);
           return;
         }
         const data = snap.data() as Partial<AppConfig>;
-        setGdriveFolderUrl(typeof data.gdriveFolderUrl === 'string' ? data.gdriveFolderUrl : '');
+        setGdriveFolderUrl(
+          typeof data.gdriveFolderUrl === 'string' && data.gdriveFolderUrl.trim()
+            ? data.gdriveFolderUrl
+            : DEFAULT_GDRIVE_FOLDER_URL,
+        );
       },
       (error) => {
         console.error(`Failed listening to ${path}:`, error);
@@ -427,12 +453,14 @@ function WorkspaceApp() {
     setActiveTab('dashboard');
   }, [session.resolved, session.authorized]);
 
-  // Force non-admins out of the access tab if permissions change
+  // Force non-admins out of admin-only tabs if permissions change
   useEffect(() => {
     if (activeTab === 'access' && !session.permissions.canGrantLogin) {
       setActiveTab('input');
+    } else if (activeTab === 'driveSync' && session.role !== UserRole.ADMIN) {
+      setActiveTab('input');
     }
-  }, [activeTab, session.permissions.canGrantLogin]);
+  }, [activeTab, session.permissions.canGrantLogin, session.role]);
 
   const knownLocations = useMemo(() => {
     const set = new Set<string>();
@@ -522,6 +550,96 @@ function WorkspaceApp() {
         ? 'Tautan Google Drive foto berhasil diperbarui.'
         : 'Tautan Google Drive foto dihapus.',
     );
+  };
+
+  const runWithDriveToken = async <T,>(
+    action: (accessToken: string) => Promise<T>,
+  ): Promise<T> => {
+    const token = await ensureDriveAccessToken(false);
+    try {
+      return await action(token);
+    } catch (err) {
+      if (err instanceof DriveApiError && err.status === 401) {
+        clearDriveAccessToken();
+        const refreshed = await ensureDriveAccessToken(true);
+        return await action(refreshed);
+      }
+      throw err;
+    }
+  };
+
+  const handleUploadPhotosToDrive = async (files: File[]) => {
+    const res = await runWithDriveToken(async (accessToken) => {
+      const folder = await resolveTargetDriveFolder(accessToken, gdriveFolderUrl);
+      const uploadedUrls: string[] = [];
+      for (const file of files) {
+        const uploaded = await uploadPhotoToDrive(accessToken, file, folder.id);
+        uploadedUrls.push(uploaded.webViewLink);
+      }
+      return {
+        folder,
+        uploadedCount: uploadedUrls.length,
+        firstFileUrl: uploadedUrls[0] ?? '',
+      };
+    });
+
+    if (
+      uid &&
+      session.role === UserRole.ADMIN &&
+      (res.folder.createdNew || !gdriveFolderUrl.trim() || res.folder.fallbackUsed)
+    ) {
+      void saveGdriveFolderUrl(uid, res.folder.webViewLink).catch((err) => {
+        console.error('Failed saving auto Drive folder URL:', err);
+      });
+    }
+
+    if (res.folder.fallbackUsed) {
+      showToast(
+        `${res.uploadedCount} foto diunggah ke folder otomatis "${res.folder.name}" (folder lama tidak dapat ditulis langsung).`,
+      );
+    } else {
+      showToast(`${res.uploadedCount} foto berhasil diunggah ke Google Drive.`);
+    }
+
+    return {
+      uploadedCount: res.uploadedCount,
+      folderUrl: res.folder.webViewLink,
+      firstFileUrl: res.firstFileUrl,
+      fallbackUsed: res.folder.fallbackUsed,
+    };
+  };
+
+  const handleUploadReportPhotosToDrive = async (reportId: string, files: File[]) => {
+    const res = await handleUploadPhotosToDrive(files);
+    const targetUrl =
+      res.uploadedCount > 1 ? res.folderUrl : res.firstFileUrl || res.folderUrl;
+    if (session.role === UserRole.ADMIN && targetUrl) {
+      await updateReportDocumentationUrl(reportId, targetUrl);
+      setDocModalReport((prev) =>
+        prev && prev.id === reportId ? { ...prev, dokumentasiUrl: targetUrl } : prev,
+      );
+    }
+    return {
+      uploadedCount: res.uploadedCount,
+      targetUrl,
+      folderUrl: res.folderUrl,
+    };
+  };
+
+  const handleCreateAutoDriveFolder = async (): Promise<string> => {
+    if (!uid || session.role !== UserRole.ADMIN) {
+      throw new Error('Hanya Admin yang dapat mengatur folder Google Drive.');
+    }
+    const folder = await runWithDriveToken((accessToken) =>
+      findOrCreateAppDriveFolder(accessToken),
+    );
+    await saveGdriveFolderUrl(uid, folder.webViewLink);
+    showToast(
+      folder.createdNew
+        ? `Folder "${folder.name}" dibuat & terhubung.`
+        : `Terhubung ke folder "${folder.name}".`,
+    );
+    return folder.webViewLink;
   };
 
   const handleReplacePins = async (newPins: StationPinInput[]): Promise<number> => {
@@ -631,9 +749,29 @@ function WorkspaceApp() {
   }
 
   const isPetugasView = session.role === UserRole.PETUGAS;
+  const isAdminRole = session.role === UserRole.ADMIN;
+  const unsyncedDriveReportCount = isAdminRole
+    ? reports.filter((r) => {
+        const thumbs = getReportThumbs(r);
+        if (thumbs.length === 0) return false;
+        const url = (r.dokumentasiUrl || '').trim().toLowerCase();
+        return !(isSafeHttpUrl(url) && url.includes('drive.google.com'));
+      }).length
+    : 0;
+
   const navItems: { id: WorkspaceTab; label: string; icon: typeof Table2; badge?: number }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: BarChart3 },
     { id: 'input', label: 'Isi Laporan', icon: ClipboardPlus },
+    ...(isAdminRole
+      ? [
+          {
+            id: 'driveSync' as const,
+            label: 'Upload GDrive',
+            icon: CloudUpload,
+            badge: unsyncedDriveReportCount,
+          },
+        ]
+      : []),
     {
       id: 'table',
       label: isPetugasView ? 'Riwayat Kiriman' : 'Tabel Laporan',
@@ -657,13 +795,15 @@ function WorkspaceApp() {
       ? 'Dashboard'
       : activeTab === 'input'
         ? 'Isi Laporan'
-        : activeTab === 'table'
-          ? isPetugasView
-            ? 'Riwayat Kiriman Saya'
-            : 'Tabel Laporan'
-          : activeTab === 'locations'
-            ? 'Titik Pantau'
-            : 'Akses Aplikasi';
+        : activeTab === 'driveSync'
+          ? 'Upload GDrive'
+          : activeTab === 'table'
+            ? isPetugasView
+              ? 'Riwayat Kiriman Saya'
+              : 'Tabel Laporan'
+            : activeTab === 'locations'
+              ? 'Titik Pantau'
+              : 'Akses Aplikasi';
 
   const sidebarContent = (
     <div className="flex flex-col h-full bg-white border-r border-slate-200">
@@ -749,18 +889,27 @@ function WorkspaceApp() {
       <div className="p-3 border-t border-slate-200 shrink-0">
         <div className="flex items-center justify-between gap-2 px-2 py-1.5">
           <div className="flex items-center gap-2.5 min-w-0">
-            {user.photoURL ? (
-              <img
-                src={user.photoURL}
-                alt={user.displayName || 'Profil'}
-                referrerPolicy="no-referrer"
-                className="w-7 h-7 rounded-full object-cover shrink-0 border border-slate-200"
-              />
-            ) : (
-              <div className="w-7 h-7 rounded-full bg-slate-200 text-slate-700 text-xs font-semibold flex items-center justify-center shrink-0">
-                {(session.slotLabel || user.email || 'P').charAt(0).toUpperCase()}
-              </div>
-            )}
+            {(() => {
+              const adminGrantAvatar = isBootstrappedAdmin
+                ? allGrants.find(
+                    (g) => g.email?.toLowerCase() === userEmail || g.slotId === 'admin',
+                  )?.avatarThumb || ''
+                : '';
+              const activeAvatarSrc =
+                adminGrantAvatar || session.avatarThumb || user.photoURL || '';
+              return activeAvatarSrc ? (
+                <img
+                  src={activeAvatarSrc}
+                  alt={session.slotLabel || user.displayName || 'Profil'}
+                  referrerPolicy="no-referrer"
+                  className="w-7 h-7 rounded-full object-cover shrink-0 border border-slate-200"
+                />
+              ) : (
+                <div className="w-7 h-7 rounded-full bg-slate-200 text-slate-700 text-xs font-semibold flex items-center justify-center shrink-0">
+                  {(session.slotLabel || user.email || 'P').charAt(0).toUpperCase()}
+                </div>
+              );
+            })()}
             <div className="min-w-0">
               <div className="text-xs font-semibold text-slate-900 truncate">
                 {session.slotLabel}
@@ -938,12 +1087,18 @@ function WorkspaceApp() {
           {activeTab !== 'dashboard' && (
             <div className="no-print mb-6">
               <h1 className="font-display text-2xl font-bold text-[#0b3d7a] tracking-tight">
-                {activeTab === 'access' ? 'Tabel Akses Aplikasi' : 'Tabel Laporan Pantau Banjir'}
+                {activeTab === 'access'
+                  ? 'Tabel Akses Aplikasi'
+                  : activeTab === 'driveSync'
+                    ? 'Upload Foto ke Google Drive'
+                    : 'Tabel Laporan Pantau Banjir'}
               </h1>
               <p className="text-sm text-slate-600 mt-1">
                 {activeTab === 'access'
                   ? 'Buat username & password login (tanpa email) untuk 4 UPT dan PETUGAS 1 sampai PETUGAS 57.'
-                  : 'Dinas Sumber Daya Air, Bina Marga dan Bina Konstruksi Kabupaten Pasuruan.'}
+                  : activeTab === 'driveSync'
+                    ? 'Khusus Admin — kirim seluruh foto dokumentasi laporan ke folder Google Drive yang terhubung.'
+                    : 'Dinas Sumber Daya Air, Bina Marga dan Bina Konstruksi Kabupaten Pasuruan.'}
               </p>
             </div>
           )}
@@ -977,8 +1132,10 @@ function WorkspaceApp() {
               assignedStation={session.assignedStation}
               assignedStations={session.assignedStations}
               isAdmin={session.role === UserRole.ADMIN}
+              isGoogleUser={isCurrentUserGoogleAccount()}
               gdriveFolderUrl={gdriveFolderUrl}
               onOpenGdriveSettings={() => setIsGdriveModalOpen(true)}
+              onUploadPhotosToDrive={handleUploadPhotosToDrive}
               prefillDraft={prefillDraft}
               onClearPrefill={() => setPrefillDraft(null)}
               onSubmit={handleCreateReport}
@@ -990,6 +1147,16 @@ function WorkspaceApp() {
                 }
               }}
               onGoToTable={() => setActiveTab('table')}
+            />
+          )}
+
+          {activeTab === 'driveSync' && session.role === UserRole.ADMIN && (
+            <DriveBulkSyncView
+              reports={reports}
+              gdriveFolderUrl={gdriveFolderUrl}
+              onOpenGdriveSettings={() => setIsGdriveModalOpen(true)}
+              onUploadSingleReportToDrive={handleUploadReportPhotosToDrive}
+              onViewDocumentation={(r) => setDocModalReport(r)}
             />
           )}
 
@@ -1095,6 +1262,15 @@ function WorkspaceApp() {
                       : `${saved.length} titik pantau untuk ${grant.slotLabel} berhasil disimpan.`,
                 );
               }}
+              onUpdateAvatar={async (grant: AccessGrant, nextAvatar: string) => {
+                if (!uid) return;
+                const saved = await updateAccessGrantAvatar(uid, grant, nextAvatar);
+                showToast(
+                  saved
+                    ? `Foto profil ${grant.slotLabel} berhasil diperbarui.`
+                    : `Foto profil ${grant.slotLabel} berhasil dihapus.`,
+                );
+              }}
               onRevokeGrant={async (grantId: string) => {
                 await revokeAccessGrant(grantId);
                 showToast('Akses login berhasil dicabut.');
@@ -1131,6 +1307,9 @@ function WorkspaceApp() {
         isAdmin={session.role === UserRole.ADMIN}
         onClose={() => setDocModalReport(null)}
         onUpdateDocumentationUrl={handleUpdateDocumentationUrl}
+        onUploadReportPhotosToDrive={
+          session.role === UserRole.ADMIN ? handleUploadReportPhotosToDrive : undefined
+        }
       />
 
       {session.role === UserRole.ADMIN && (
@@ -1139,6 +1318,7 @@ function WorkspaceApp() {
           currentUrl={gdriveFolderUrl}
           onClose={() => setIsGdriveModalOpen(false)}
           onSave={handleSaveGdriveFolder}
+          onCreateAutoFolder={handleCreateAutoDriveFolder}
         />
       )}
 

@@ -20,7 +20,7 @@ export enum UserRole {
   PETUGAS = 'petugas',
 }
 
-export type WorkspaceTab = 'dashboard' | 'input' | 'table' | 'locations' | 'access';
+export type WorkspaceTab = 'dashboard' | 'input' | 'driveSync' | 'table' | 'locations' | 'access';
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'bidsda.pasuruankab@gmail.com';
 export const INTERNAL_AUTH_DOMAIN = 'sda-internal.app';
@@ -62,6 +62,7 @@ export const BLUEPRINT_LIMITS = {
   DOK_KET_MAX: 200,
   DOK_THUMB_MAX: 120000,
   DOK_PHOTOS_MAX: 3,
+  AVATAR_THUMB_MAX: 60000,
   PIN_NAME_MAX: 120,
   PIN_DESC_MAX: 300,
   PIN_FOLDER_MAX: 80,
@@ -139,6 +140,7 @@ export interface AccessGrant extends RolePermissions {
   role: UserRole;
   assignedStation?: string;
   assignedStations?: string[];
+  avatarThumb?: string;
   active: boolean;
   assignedBy: string;
   createdAt?: Timestamp | null;
