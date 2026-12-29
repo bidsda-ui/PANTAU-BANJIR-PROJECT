@@ -1,0 +1,376 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Profil pribadi pengguna yang terisolasi dan hanya dapat diakses oleh pemilik akun.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID Firebase Auth milik pengguna."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100,
+          "description": "Nama tampilan pengguna."
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200,
+          "description": "Alamat email terverifikasi milik pengguna."
+        },
+        "photoURL": {
+          "type": "string",
+          "maxLength": 500,
+          "description": "URL foto profil pengguna."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembuatan profil (serverTimestamp)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan terakhir (serverTimestamp)."
+        }
+      },
+      "required": ["uid", "displayName", "email", "photoURL", "createdAt", "updatedAt"]
+    },
+    "AccessGrant": {
+      "title": "AccessGrant",
+      "description": "Pemetaan email Google ke slot peran aplikasi (ADMIN, UPT, PETUGAS 1–57) beserta hak aksesnya.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "minLength": 3,
+          "maxLength": 200,
+          "description": "Alamat email Google admin atau email internal username (immutable)."
+        },
+        "username": {
+          "type": "string",
+          "maxLength": 40,
+          "pattern": "^(|[a-z0-9._\\-]+)$",
+          "description": "Username login tanpa email untuk akun UPT / Petugas."
+        },
+        "slotId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 40,
+          "pattern": "^[a-z0-9_]+$",
+          "description": "ID slot akun (admin, upt_purwosari, petugas_1..petugas_57)."
+        },
+        "slotLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Nama tampilan slot sesuai Tabel Akses Aplikasi."
+        },
+        "role": {
+          "type": "string",
+          "enum": ["admin", "upt", "petugas"],
+          "description": "Tingkat peran pengguna."
+        },
+        "assignedStation": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Nama titik pantau utama (terhubung dengan pin peta)."
+        },
+        "assignedStations": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "maxItems": 60,
+          "description": "Daftar satu atau lebih titik pantau yang ditugaskan ke akun ini."
+        },
+        "canGrantLogin": {
+          "type": "boolean",
+          "description": "Hak memberikan akses login."
+        },
+        "canEditReports": {
+          "type": "boolean",
+          "description": "Hak merubah isian tabel laporan."
+        },
+        "canCreateReports": {
+          "type": "boolean",
+          "description": "Hak mengisi tabel laporan."
+        },
+        "canExportExcel": {
+          "type": "boolean",
+          "description": "Hak mengunduh tabel dalam bentuk file Excel."
+        },
+        "active": {
+          "type": "boolean",
+          "description": "Status aktif akses login."
+        },
+        "assignedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID Admin yang memberikan akses."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pemberian akses (serverTimestamp)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan akses (serverTimestamp)."
+        }
+      },
+      "required": [
+        "email",
+        "username",
+        "slotId",
+        "slotLabel",
+        "role",
+        "canGrantLogin",
+        "canEditReports",
+        "canCreateReports",
+        "canExportExcel",
+        "active",
+        "assignedBy",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "MonitoringReport": {
+      "title": "MonitoringReport",
+      "description": "Satu baris data Tabel Laporan pemantauan Tinggi Muka Air dan Tinggi Limpasan/Loberan.",
+      "type": "object",
+      "properties": {
+        "createdByUid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID pengguna pengisi laporan (immutable)."
+        },
+        "createdByLabel": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Label slot/peran pengisi laporan (immutable)."
+        },
+        "tanggal": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Tanggal pengamatan dalam format YYYY-MM-DD."
+        },
+        "hari": {
+          "type": "string",
+          "enum": ["Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu", "Minggu"],
+          "description": "Nama hari dalam Bahasa Indonesia."
+        },
+        "pukul": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 5,
+          "pattern": "^([01]\\d|2[0-3]):[0-5]\\d$",
+          "description": "Jam pengamatan dalam format HH:MM (24 jam)."
+        },
+        "titikPantau": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Nama lokasi atau pos titik pantau."
+        },
+        "tinggiMukaAir": {
+          "type": "number",
+          "description": "Nilai Tinggi Muka Air (0..100000)."
+        },
+        "tinggiLimpasan": {
+          "type": "number",
+          "description": "Nilai Tinggi Limpasan/Loberan (0..100000)."
+        },
+        "waktuRetensiMenit": {
+          "type": "number",
+          "description": "Waktu retensi genangan dalam satuan menit (0..100000)."
+        },
+        "satuan": {
+          "type": "string",
+          "enum": ["cm", "m"],
+          "description": "Satuan pengukuran tinggi muka air dan limpasan."
+        },
+        "dokumentasiUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^(|https?://.*)$",
+          "description": "Tautan foto dokumentasi (opsional, hanya http/https)."
+        },
+        "dokumentasiKeterangan": {
+          "type": "string",
+          "maxLength": 200,
+          "description": "Keterangan atau nama berkas dokumentasi (opsional)."
+        },
+        "dokumentasiThumb": {
+          "type": "string",
+          "maxLength": 120000,
+          "pattern": "^(|data:image\\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+)$",
+          "description": "Pratinjau kecil terkompresi utama (kompatibilitas mundur) untuk dokumen cetak & unduh."
+        },
+        "dokumentasiThumbs": {
+          "type": "array",
+          "maxItems": 3,
+          "items": {
+            "type": "string",
+            "maxLength": 120000,
+            "pattern": "^(|data:image\\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+)$"
+          },
+          "description": "Daftar maksimal 3 pratinjau foto dokumentasi terkompresi (JPEG/PNG/WebP base64)."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pencatatan (serverTimestamp)."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan terakhir (serverTimestamp)."
+        }
+      },
+      "required": [
+        "createdByUid",
+        "createdByLabel",
+        "tanggal",
+        "hari",
+        "pukul",
+        "titikPantau",
+        "tinggiMukaAir",
+        "tinggiLimpasan",
+        "satuan",
+        "dokumentasiUrl",
+        "dokumentasiKeterangan",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AppConfig": {
+      "title": "AppConfig",
+      "description": "Pengaturan global aplikasi (tautan folder Google Drive hasil upload foto) yang hanya dapat diubah oleh Admin.",
+      "type": "object",
+      "properties": {
+        "gdriveFolderUrl": {
+          "type": "string",
+          "maxLength": 500,
+          "pattern": "^(|https?://.*)$",
+          "description": "Tautan folder Google Drive tujuan unggah foto dokumentasi."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID Admin yang terakhir memperbarui pengaturan."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu pembaruan terakhir (serverTimestamp)."
+        }
+      },
+      "required": ["gdriveFolderUrl", "updatedBy", "updatedAt"]
+    },
+    "StationPin": {
+      "title": "StationPin",
+      "description": "Titik pin tetap pada peta OpenStreetMap (diunggah oleh Admin melalui file KMZ/KML).",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120,
+          "description": "Nama titik pantau dari Placemark KMZ/KML."
+        },
+        "lat": {
+          "type": "number",
+          "description": "Garis lintang (-90 s.d. 90)."
+        },
+        "lng": {
+          "type": "number",
+          "description": "Garis bujur (-180 s.d. 180)."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 300,
+          "description": "Keterangan singkat dari KMZ/KML (teks polos)."
+        },
+        "folder": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Nama folder atau wilayah di dalam KMZ/KML."
+        },
+        "sourceFile": {
+          "type": "string",
+          "maxLength": 120,
+          "description": "Nama berkas KMZ/KML sumber unggahan."
+        },
+        "order": {
+          "type": "number",
+          "description": "Urutan titik (0..5000)."
+        },
+        "updatedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "description": "UID Admin pengunggah titik."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Waktu unggah/pembaruan terakhir (serverTimestamp)."
+        }
+      },
+      "required": [
+        "name",
+        "lat",
+        "lng",
+        "description",
+        "folder",
+        "sourceFile",
+        "order",
+        "updatedBy",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Profil pribadi pengguna (hanya pemilik akun yang dapat membaca/menulis)."
+    },
+    "/accessGrants/{emailKey}": {
+      "schema": { "$ref": "#/entities/AccessGrant" },
+      "description": "Daftar hak akses login per email Google sesuai Tabel Akses Aplikasi (dikelola ADMIN)."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/MonitoringReport" },
+      "description": "Kumpulan baris data Tabel Laporan pemantauan muka air dan limpasan."
+    },
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/AppConfig" },
+      "description": "Pengaturan global aplikasi (hanya Admin yang dapat mengubah)."
+    },
+    "/stationPins/{pinId}": {
+      "schema": { "$ref": "#/entities/StationPin" },
+      "description": "Titik pin tetap peta OpenStreetMap hasil unggah KMZ/KML (dibaca pengguna aktif, dikelola Admin)."
+    }
+  }
+}

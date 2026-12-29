@@ -1,0 +1,128 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-sans: "DM Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --color-pu-navy: #0b3d7a;
+  --color-pu-blue: #1254a1;
+  --color-pu-mid: #1d6bc2;
+  --color-pu-gold: #eab308;
+  --color-pu-canvas: #f2f5f9;
+}
+
+@layer base {
+  html {
+    font-family: var(--font-sans);
+    background-color: #f2f5f9;
+    color: #0f172a;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  button:focus-visible,
+  a:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible {
+    outline: 2px solid #1254a1;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes bd-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes bd-slide-in-right {
+  from { transform: translateX(24px); opacity: 0; }
+  to { transform: translateX(0); opacity: 1; }
+}
+
+@keyframes bd-scale-in {
+  from { transform: translateY(8px) scale(0.99); opacity: 0; }
+  to { transform: translateY(0) scale(1); opacity: 1; }
+}
+
+.animate-bd-fade {
+  animation: bd-fade-in 160ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-bd-drawer {
+  animation: bd-slide-in-right 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.animate-bd-modal {
+  animation: bd-scale-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-bd-fade,
+  .animate-bd-drawer,
+  .animate-bd-modal {
+    animation: none;
+  }
+}
+
+.print-only {
+  display: none;
+}
+
+/* Crisp A4 Landscape print mirroring TABEL_LAPORAN_c69b3ed4.pdf */
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 12mm;
+  }
+
+  html, body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-size: 10.5px !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only {
+    display: block !important;
+  }
+
+  .print-table-wrapper {
+    border: none !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    overflow: visible !important;
+  }
+
+  .print-report-table {
+    width: 100% !important;
+    border-collapse: collapse !important;
+  }
+
+  .print-report-table th,
+  .print-report-table td {
+    border: 1px solid #0f172a !important;
+    padding: 5px 7px !important;
+    color: #000000 !important;
+    background: #ffffff !important;
+    vertical-align: middle !important;
+  }
+
+  .print-report-table th {
+    text-align: center !important;
+    font-weight: 700 !important;
+    font-size: 9.5px !important;
+  }
+}

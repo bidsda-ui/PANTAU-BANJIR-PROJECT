@@ -1,0 +1,6 @@
+{
+  "name": "BukuData",
+  "description": "Aplikasi web untuk pengisian, pengelolaan, pencarian, dan ekspor data terstruktur secara cepat dan tersinkronisasi.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
