@@ -104,7 +104,6 @@ export function ReportForm({
   >([]);
   const photosRef = useRef(photos);
   photosRef.current = photos;
-  const userEditedKetRef = useRef(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Keep live date/day/time locked to current time for non-admin users
@@ -146,18 +145,6 @@ export function ReportForm({
     [photos, draft.tanggal, draft.titikPantau],
   );
 
-  // Auto-fill keterangan with filenames only while user hasn't typed custom text
-  useEffect(() => {
-    if (renamedPhotos.length === 0 || userEditedKetRef.current) return;
-    const joined = renamedPhotos
-      .map((p) => p.renamedFile.name)
-      .join(', ')
-      .slice(0, BLUEPRINT_LIMITS.DOK_KET_MAX);
-    setDraft((prev) =>
-      prev.dokumentasiKeterangan === joined ? prev : { ...prev, dokumentasiKeterangan: joined },
-    );
-  }, [renamedPhotos]);
-
   useEffect(() => {
     return () => {
       photosRef.current.forEach((p) => URL.revokeObjectURL(p.previewUrl));
@@ -195,11 +182,7 @@ export function ReportForm({
     setPhotos((prev) => {
       const target = prev.find((p) => p.id === photoId);
       if (target) URL.revokeObjectURL(target.previewUrl);
-      const next = prev.filter((p) => p.id !== photoId);
-      if (next.length === 0 && !userEditedKetRef.current) {
-        setDraft((d) => ({ ...d, dokumentasiKeterangan: '' }));
-      }
-      return next;
+      return prev.filter((p) => p.id !== photoId);
     });
   };
 
@@ -240,7 +223,6 @@ export function ReportForm({
   const handleReset = () => {
     onClearPrefill();
     clearAllPhotos();
-    userEditedKetRef.current = false;
     setDraft(buildInitialDraft(keepLocation ? draft.titikPantau : ''));
     setTmaText('');
     setLimpasanText('');
@@ -302,7 +284,6 @@ export function ReportForm({
       setTmaText('');
       setLimpasanText('');
       setRetensiText('');
-      userEditedKetRef.current = false;
       clearAllPhotos();
     } finally {
       setIsSaving(false);
@@ -858,8 +839,10 @@ export function ReportForm({
                 maxLength={BLUEPRINT_LIMITS.DOK_KET_MAX}
                 value={draft.dokumentasiKeterangan}
                 onChange={(e) => {
-                  userEditedKetRef.current = e.target.value.trim().length > 0;
                   setDraft((prev) => ({ ...prev, dokumentasiKeterangan: e.target.value }));
+                  if (errors.dokumentasiKeterangan) {
+                    setErrors((p) => ({ ...p, dokumentasiKeterangan: undefined }));
+                  }
                 }}
                 placeholder="Contoh: Aliran lancar, cuaca cerah, foto diambil dari sisi hilir..."
                 className="w-full px-3 py-2 text-sm text-slate-900 bg-white border border-slate-300 rounded-md focus:border-blue-700 transition-colors"

@@ -838,7 +838,11 @@ export function QuickRegisterAccessModal({
                     <div>
                       · Ubah Tabel:{' '}
                       <strong className="text-slate-900">
-                        {ROLE_PERMISSION_MATRIX[activeSlotObj.role].canEditReports ? 'Ya' : 'Tidak'}
+                        {!ROLE_PERMISSION_MATRIX[activeSlotObj.role].canEditReports
+                          ? 'Tidak'
+                          : activeSlotObj.role === UserRole.UPT
+                            ? 'Ya (titik pantau akses)'
+                            : 'Ya'}
                       </strong>
                     </div>
                     <div>

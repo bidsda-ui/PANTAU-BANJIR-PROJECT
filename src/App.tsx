@@ -486,6 +486,28 @@ function WorkspaceApp() {
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'id'));
   }, [stationPins, reports]);
 
+  const allowedUptStationsSet = useMemo(
+    () => new Set(session.assignedStations.map((s) => s.trim()).filter(Boolean)),
+    [session.assignedStations],
+  );
+
+  const canModifyStation = (stationName: string): boolean => {
+    if (session.role === UserRole.ADMIN) return true;
+    if (session.role === UserRole.UPT && session.permissions.canEditReports) {
+      return allowedUptStationsSet.has(stationName.trim());
+    }
+    return false;
+  };
+
+  const canModifyReport = (report: MonitoringReport): boolean =>
+    canModifyStation(report.titikPantau);
+
+  useEffect(() => {
+    if (selectedReport && !canModifyReport(selectedReport)) {
+      setSelectedReport(null);
+    }
+  }, [selectedReport, session.role, session.permissions.canEditReports, allowedUptStationsSet]);
+
   const handleSignInGoogle = async () => {
     setIsSigningIn(true);
     setAuthError(null);
@@ -519,25 +541,41 @@ function WorkspaceApp() {
   };
 
   const handleUpdateReport = async (reportId: string, input: ReportDraftInput) => {
-    if (!session.permissions.canEditReports) return;
+    const target = reports.find((r) => r.id === reportId);
+    if (!target || !canModifyReport(target) || !canModifyStation(input.titikPantau)) {
+      showToast('Anda hanya dapat mengubah laporan di titik pantau yang diberikan akses oleh Admin.', 'error');
+      return;
+    }
     await updateReport(reportId, input);
     showToast('Perubahan laporan berhasil disimpan.');
   };
 
   const handleDeleteReport = async (reportId: string) => {
-    if (!session.permissions.canEditReports) return;
+    const target = reports.find((r) => r.id === reportId);
+    if (!target || !canModifyReport(target)) {
+      showToast('Anda hanya dapat menghapus laporan di titik pantau yang diberikan akses oleh Admin.', 'error');
+      return;
+    }
     await deleteReport(reportId);
     showToast('Baris laporan berhasil dihapus.');
   };
 
   const handleBulkDelete = async (reportIds: string[]) => {
     if (!session.permissions.canEditReports) return;
-    await bulkDeleteReports(reportIds);
-    showToast(`${reportIds.length} baris laporan dihapus.`);
+    const allowedIds = reportIds.filter((id) => {
+      const target = reports.find((r) => r.id === id);
+      return Boolean(target && canModifyReport(target));
+    });
+    if (allowedIds.length === 0) {
+      showToast('Tidak ada laporan terpilih yang termasuk titik pantau akses Anda.', 'error');
+      return;
+    }
+    await bulkDeleteReports(allowedIds);
+    showToast(`${allowedIds.length} baris laporan dihapus.`);
   };
 
   const handleSeedSamples = async () => {
-    if (!uid || !session.permissions.canEditReports) return;
+    if (!uid || session.role !== UserRole.ADMIN) return;
     const count = await seedSampleReports(uid, session.slotLabel || 'ADMIN');
     showToast(`${count} contoh baris laporan dimuat.`);
   };
@@ -905,7 +943,11 @@ function WorkspaceApp() {
               {session.role ? ROLE_LABELS[session.role] : ''} ·{' '}
               {[
                 session.permissions.canGrantLogin ? 'Kelola login' : null,
-                session.permissions.canEditReports ? 'Ubah tabel' : null,
+                session.permissions.canEditReports
+                  ? session.role === UserRole.UPT
+                    ? 'Ubah titik pantau akses'
+                    : 'Ubah tabel'
+                  : null,
                 session.permissions.canCreateReports ? 'Isi tabel' : null,
                 session.role === UserRole.PIMPINAN ? 'Lihat laporan' : null,
                 session.permissions.canExportExcel
@@ -1154,6 +1196,7 @@ function WorkspaceApp() {
               permissions={session.permissions}
               isAdmin={session.role === UserRole.ADMIN}
               isPetugasView={isPetugasView}
+              canModifyReport={canModifyReport}
               slotLabel={session.slotLabel}
               gdriveFolderUrl={gdriveFolderUrl}
               onOpenGdriveSettings={() => setIsGdriveModalOpen(true)}
@@ -1179,7 +1222,7 @@ function WorkspaceApp() {
               onClearPrefill={() => setPrefillDraft(null)}
               onSubmit={handleCreateReport}
               onSelectRecent={(r) => {
-                if (session.permissions.canEditReports) {
+                if (canModifyReport(r)) {
                   setSelectedReport(r);
                 } else {
                   setDocModalReport(r);
@@ -1204,10 +1247,13 @@ function WorkspaceApp() {
               reports={reports}
               isLoading={reportsLoading}
               permissions={session.permissions}
+              isAdmin={session.role === UserRole.ADMIN}
               isPetugasView={isPetugasView}
+              assignedStationsCount={session.assignedStations.length}
+              canModifyReport={canModifyReport}
               onSeedSamples={handleSeedSamples}
               onSelectReport={(r) => {
-                if (session.permissions.canEditReports) {
+                if (canModifyReport(r)) {
                   setSelectedReport(r);
                 }
               }}
@@ -1340,6 +1386,9 @@ function WorkspaceApp() {
         <ReportDetailDrawer
           report={selectedReport}
           knownLocations={knownLocations}
+          allowedStations={
+            session.role === UserRole.UPT ? session.assignedStations : undefined
+          }
           isAdmin={session.role === UserRole.ADMIN}
           onClose={() => setSelectedReport(null)}
           onUpdate={handleUpdateReport}

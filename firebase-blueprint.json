@@ -226,8 +226,8 @@
         },
         "dokumentasiKeterangan": {
           "type": "string",
-          "maxLength": 200,
-          "description": "Keterangan atau nama berkas dokumentasi (opsional)."
+          "maxLength": 500,
+          "description": "Keterangan dokumentasi atau kondisi lapangan (opsional)."
         },
         "dokumentasiThumb": {
           "type": "string",

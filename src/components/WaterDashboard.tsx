@@ -18,6 +18,7 @@ import {
   ArrowRight,
   Calendar,
   Image as ImageIcon,
+  Lock,
   Plus,
   RotateCcw,
   Trash2,
@@ -55,6 +56,7 @@ interface WaterDashboardProps {
   permissions: RolePermissions;
   isAdmin: boolean;
   isPetugasView: boolean;
+  canModifyReport?: (report: MonitoringReport) => boolean;
   slotLabel: string;
   gdriveFolderUrl: string;
   onOpenGdriveSettings: () => void;
@@ -138,7 +140,9 @@ export function WaterDashboard({
   reports,
   isLoading,
   permissions,
+  isAdmin,
   isPetugasView,
+  canModifyReport,
   slotLabel,
   onDeleteReport,
   onViewDocumentation,
@@ -596,7 +600,7 @@ export function WaterDashboard({
                   ? 'Belum ada laporan pantau banjir tersimpan.'
                   : 'Tidak ada data sesuai filter titik pantau / status saat ini.'}
               </p>
-              {reports.length === 0 && permissions.canEditReports && (
+              {reports.length === 0 && isAdmin && (
                 <button
                   type="button"
                   disabled={isSeeding}
@@ -723,7 +727,14 @@ export function WaterDashboard({
                         </td>
                         {permissions.canEditReports && (
                           <td className="px-3 py-3 text-right whitespace-nowrap">
-                            {confirmDeleteId === r.id ? (
+                            {!(canModifyReport ? canModifyReport(r) : permissions.canEditReports) ? (
+                              <span
+                                title="Di luar titik pantau akses Anda"
+                                className="inline-flex items-center justify-center p-1.5 text-slate-300"
+                              >
+                                <Lock className="w-3.5 h-3.5" />
+                              </span>
+                            ) : confirmDeleteId === r.id ? (
                               <span className="inline-flex items-center gap-1">
                                 <button
                                   type="button"

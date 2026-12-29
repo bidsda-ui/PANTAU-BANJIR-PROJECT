@@ -205,7 +205,7 @@ export function formatRenamedPhotoFilename(
   const safeExt = /^\.(jpe?g|png|webp|gif|avif|heic)$/.test(rawExt) ? rawExt : '.jpg';
   const suffix = photoIndex && photoIndex > 1 ? `_${photoIndex}` : '';
 
-  return `${datePart}_${safeLocation}${suffix}${safeExt}`.slice(0, BLUEPRINT_LIMITS.DOK_KET_MAX);
+  return `${datePart}_${safeLocation}${suffix}${safeExt}`.slice(0, 200);
 }
 
 export function renameImageFile(

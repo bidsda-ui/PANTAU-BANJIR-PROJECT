@@ -88,9 +88,19 @@ service cloud.firestore {
         || (hasActiveGrant() && myGrant().role in ['admin', 'pimpinan', 'upt']);
     }
 
-    function canEditReports() {
-      return isBootstrappedAdmin()
-        || (hasActiveGrant() && myGrant().canEditReports == true);
+    function canUptModifyStation(station) {
+      return hasActiveGrant()
+        && myGrant().role == 'upt'
+        && myGrant().canEditReports == true
+        && station is string
+        && (
+          ('assignedStations' in myGrant() && myGrant().assignedStations is list && station in myGrant().assignedStations)
+          || ('assignedStation' in myGrant() && myGrant().assignedStation is string && myGrant().assignedStation != '' && station == myGrant().assignedStation)
+        );
+    }
+
+    function canModifyReport(station) {
+      return isAdmin() || canUptModifyStation(station);
     }
 
     function canCreateReports() {
@@ -274,7 +284,7 @@ service cloud.firestore {
         && data.satuan is string && data.satuan in ['cm', 'm']
         && data.dokumentasiUrl is string && data.dokumentasiUrl.size() <= 500
         && (data.dokumentasiUrl == '' || data.dokumentasiUrl.matches('^https?://[^\\s]+$'))
-        && data.dokumentasiKeterangan is string && data.dokumentasiKeterangan.size() <= 200
+        && data.dokumentasiKeterangan is string && data.dokumentasiKeterangan.size() <= 500
         && (!('dokumentasiThumb' in data) || isValidThumb(data.dokumentasiThumb))
         && (
           !('dokumentasiThumbs' in data)
@@ -434,7 +444,8 @@ service cloud.firestore {
       allow update: if isValidReport(incoming())
         && isVerifiedUser()
         && isValidId(reportId)
-        && canEditReports()
+        && canModifyReport(existing().titikPantau)
+        && canModifyReport(incoming().titikPantau)
         && incoming().createdByUid == existing().createdByUid
         && incoming().createdByLabel == existing().createdByLabel
         && incoming().createdAt == existing().createdAt
@@ -456,7 +467,7 @@ service cloud.firestore {
         ]);
       allow delete: if isVerifiedUser()
         && isValidId(reportId)
-        && canEditReports();
+        && canModifyReport(existing().titikPantau);
     }
 
     // ===============================================================

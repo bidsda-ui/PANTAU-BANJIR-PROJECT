@@ -6,6 +6,7 @@ import {
   Calendar,
   Camera,
   Download,
+  Lock,
   Plus,
   Printer,
   Search,
@@ -35,7 +36,10 @@ interface ReportsTableProps {
   reports: MonitoringReport[];
   isLoading: boolean;
   permissions: RolePermissions;
+  isAdmin: boolean;
   isPetugasView: boolean;
+  assignedStationsCount?: number;
+  canModifyReport: (report: MonitoringReport) => boolean;
   onSeedSamples: () => Promise<void>;
   onSelectReport: (report: MonitoringReport) => void;
   onViewDocumentation: (report: MonitoringReport) => void;
@@ -48,7 +52,10 @@ export function ReportsTable({
   reports,
   isLoading,
   permissions,
+  isAdmin,
   isPetugasView,
+  assignedStationsCount = 0,
+  canModifyReport,
   onSeedSamples,
   onSelectReport,
   onViewDocumentation,
@@ -135,8 +142,21 @@ export function ReportsTable({
     };
   }, [filteredReports]);
 
+  const editableFilteredReports = useMemo(
+    () => filteredReports.filter((r) => canModifyReport(r)),
+    [filteredReports, canModifyReport],
+  );
+
+  const validSelectedIds = useMemo(() => {
+    const editableSet = new Set(
+      reports.filter((r) => canModifyReport(r)).map((r) => r.id),
+    );
+    return selectedIds.filter((id) => editableSet.has(id));
+  }, [reports, selectedIds, canModifyReport]);
+
   const allSelected =
-    filteredReports.length > 0 && filteredReports.every((r) => selectedIds.includes(r.id));
+    editableFilteredReports.length > 0 &&
+    editableFilteredReports.every((r) => validSelectedIds.includes(r.id));
 
   const toggleSort = (key: ReportSortKey) => {
     if (sortKey === key) {
@@ -180,7 +200,8 @@ export function ReportsTable({
   };
 
   const handleBulkDeleteConfirm = async () => {
-    await onBulkDelete(selectedIds);
+    if (validSelectedIds.length === 0) return;
+    await onBulkDelete(validSelectedIds);
     setSelectedIds([]);
     setConfirmingBulkDelete(false);
   };
@@ -369,16 +390,16 @@ export function ReportsTable({
               ))}
             </div>
 
-            {permissions.canEditReports && selectedIds.length > 0 && (
+            {permissions.canEditReports && validSelectedIds.length > 0 && (
               <div className="flex items-center gap-2 text-xs">
                 <span className="font-mono tabular-nums text-slate-700">
-                  {selectedIds.length} dipilih
+                  {validSelectedIds.length} dipilih
                 </span>
                 {permissions.canExportExcel && (
                   <button
                     type="button"
                     onClick={() =>
-                      handleExportExcel(reports.filter((r) => selectedIds.includes(r.id)))
+                      handleExportExcel(reports.filter((r) => validSelectedIds.includes(r.id)))
                     }
                     className="px-2.5 py-1.5 font-medium text-slate-700 bg-white border border-slate-300 rounded hover:bg-slate-50 whitespace-nowrap cursor-pointer"
                   >
@@ -450,7 +471,7 @@ export function ReportsTable({
                   Isi Laporan Pertama
                 </button>
               )}
-              {permissions.canEditReports && (
+              {isAdmin && (
                 <button
                   type="button"
                   disabled={isSeeding}
@@ -501,14 +522,15 @@ export function ReportsTable({
                     <th className="no-print w-10 px-3 py-3 text-center">
                       <input
                         type="checkbox"
-                        aria-label="Pilih semua laporan"
+                        aria-label="Pilih semua laporan yang dapat diubah"
+                        disabled={editableFilteredReports.length === 0}
                         checked={allSelected}
                         onChange={() =>
                           setSelectedIds(
-                            allSelected ? [] : filteredReports.map((r) => r.id),
+                            allSelected ? [] : editableFilteredReports.map((r) => r.id),
                           )
                         }
-                        className="rounded border-slate-300 text-blue-700 focus:ring-blue-700 cursor-pointer"
+                        className="rounded border-slate-300 text-blue-700 focus:ring-blue-700 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       />
                     </th>
                   )}
@@ -569,7 +591,8 @@ export function ReportsTable({
               </thead>
               <tbody className="divide-y divide-slate-100">
                 {filteredReports.map((report, index) => {
-                  const selected = selectedIds.includes(report.id);
+                  const rowEditable = canModifyReport(report);
+                  const selected = rowEditable && validSelectedIds.includes(report.id);
                   const hasSafeUrl = isSafeHttpUrl(report.dokumentasiUrl);
                   const thumbs = getReportThumbs(report);
                   const displayImgs =
@@ -588,19 +611,28 @@ export function ReportsTable({
                     >
                       {permissions.canEditReports && (
                         <td className="no-print px-3 py-2 text-center">
-                          <input
-                            type="checkbox"
-                            aria-label={`Pilih baris ${index + 1}`}
-                            checked={selected}
-                            onChange={() =>
-                              setSelectedIds((prev) =>
-                                prev.includes(report.id)
-                                  ? prev.filter((id) => id !== report.id)
-                                  : [...prev, report.id],
-                              )
-                            }
-                            className="rounded border-slate-300 text-blue-700 focus:ring-blue-700 cursor-pointer"
-                          />
+                          {rowEditable ? (
+                            <input
+                              type="checkbox"
+                              aria-label={`Pilih baris ${index + 1}`}
+                              checked={selected}
+                              onChange={() =>
+                                setSelectedIds((prev) =>
+                                  prev.includes(report.id)
+                                    ? prev.filter((id) => id !== report.id)
+                                    : [...prev, report.id],
+                                )
+                              }
+                              className="rounded border-slate-300 text-blue-700 focus:ring-blue-700 cursor-pointer"
+                            />
+                          ) : (
+                            <span
+                              title="Di luar titik pantau akses Anda"
+                              className="inline-flex items-center justify-center text-slate-300"
+                            >
+                              <Lock className="w-3.5 h-3.5" />
+                            </span>
+                          )}
                         </td>
                       )}
                       <td className="px-3 py-2 text-center font-mono text-xs tabular-nums text-slate-500 whitespace-nowrap">
@@ -616,7 +648,7 @@ export function ReportsTable({
                         {report.pukul}
                       </td>
                       <td className="px-3.5 py-2 font-medium text-slate-900 max-w-[240px]">
-                        {permissions.canEditReports ? (
+                        {rowEditable ? (
                           <button
                             type="button"
                             onClick={() => onSelectReport(report)}
@@ -625,7 +657,16 @@ export function ReportsTable({
                             {report.titikPantau}
                           </button>
                         ) : (
-                          <span className="truncate block">{report.titikPantau}</span>
+                          <span
+                            title={
+                              permissions.canEditReports
+                                ? 'Hanya dapat diubah oleh Admin atau UPT yang ditugaskan di titik pantau ini'
+                                : undefined
+                            }
+                            className="truncate block"
+                          >
+                            {report.titikPantau}
+                          </span>
                         )}
                       </td>
                       <td className="px-3.5 py-2 text-right font-mono text-xs tabular-nums font-medium text-slate-900 whitespace-nowrap">
@@ -718,11 +759,15 @@ export function ReportsTable({
               <span className="font-mono tabular-nums text-slate-700">{reports.length}</span> baris laporan
             </span>
             <span>
-              {permissions.canEditReports
+              {isAdmin
                 ? 'Klik nama Titik Pantau untuk mengubah atau menghapus baris'
-                : !permissions.canCreateReports
-                  ? 'Akses Pimpinan: Mode lihat, cetak & ekspor laporan'
-                  : 'Akses Petugas: Anda hanya dapat mengisi laporan baru'}
+                : permissions.canEditReports
+                  ? assignedStationsCount > 0
+                    ? `Akses UPT: Anda hanya dapat mengubah/menghapus data pada ${assignedStationsCount} titik pantau yang ditetapkan Admin`
+                    : 'Akses UPT: Belum ada titik pantau yang ditetapkan Admin untuk diubah'
+                  : !permissions.canCreateReports
+                    ? 'Akses Pimpinan: Mode lihat, cetak & ekspor laporan'
+                    : 'Akses Petugas: Anda hanya dapat mengisi laporan baru'}
             </span>
           </div>
         )}

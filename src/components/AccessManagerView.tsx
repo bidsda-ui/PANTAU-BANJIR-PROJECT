@@ -1005,6 +1005,10 @@ export function AccessManagerView({
                                 </span>
                               )}
                             </span>
+                          ) : slot.role === UserRole.UPT ? (
+                            <span className="text-xs text-amber-700 font-medium">
+                              Belum diatur (edit terkunci)
+                            </span>
                           ) : (
                             <span className="text-xs text-slate-400">Semua / belum diatur</span>
                           )}

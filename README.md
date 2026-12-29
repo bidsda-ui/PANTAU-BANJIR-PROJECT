@@ -30,7 +30,7 @@ Aplikasi mendukung 4 peran dengan pembatasan akses berbasis *Firebase Auth* dan 
 | :--- | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
 | **Admin** | 1 |  | Ya | Ya | Ya | Ya | Ya | Ya |
 | **Pimpinan** | 1 | Username & Sandi | Ya | Tidak | Tidak | Tidak | Ya | Tidak |
-| **UPT** | 4 | Username & Sandi | Ya | Ya | Ya | Ya | Ya | Tidak |
+| **UPT** | 4 | Username & Sandi | Ya | Tidak | Ya | Sesuai titik pantau | Ya | Tidak |
 | **Petugas** | 57 | Username & Sandi | Ya | Tidak | Ya | Tidak | Tidak | Tidak |
 
 ---
