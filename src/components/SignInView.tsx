@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, Camera, Eye, EyeOff, FileSpreadsheet, User, Waves } from 'lucide-react';
+import { LiveClockWeatherPanel } from './LiveClockWeatherPanel';
+import { ProbolinggoTidePanel } from './ProbolinggoTidePanel';
 
 interface SignInViewProps {
   isSigningIn: boolean;
@@ -77,7 +79,7 @@ export function SignInView({
   return (
     <div className="min-h-screen bg-[#f2f5f9] flex flex-col">
       <header className="w-full bg-[#0b3d7a] border-b-2 border-[#eab308]">
-        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between gap-6">
+        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-6">
           <a
             href="#beranda"
             className="flex items-center gap-3 min-w-0 shrink-0"
@@ -110,10 +112,10 @@ export function SignInView({
       </header>
 
       <main id="beranda" className="flex-1 flex flex-col justify-center">
-        <section id="ringkasan" className="max-w-6xl w-full mx-auto px-6 py-10 lg:py-16">
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
+        <section id="ringkasan" className="max-w-7xl w-full mx-auto px-6 py-8 lg:py-12">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
             {/* Left: Brand Headline + Clean Login Card */}
-            <div className="lg:col-span-5 flex flex-col">
+            <div className="lg:col-span-5 lg:sticky lg:top-8 flex flex-col">
               <p className="text-xs font-semibold text-[#1254a1] tracking-wide uppercase mb-2">
                 SISTEM PEMANTAUAN BANJIR
               </p>
@@ -204,88 +206,21 @@ export function SignInView({
               </div>
             </div>
 
-            {/* Right: Crisp TABEL LAPORAN Preview */}
-            <div className="lg:col-span-7 flex flex-col lg:pt-8">
-              <div className="bg-white border border-slate-200 rounded-lg overflow-hidden flex flex-col">
-                <div className="px-5 py-3.5 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between gap-4">
-                  <div className="text-xs font-semibold text-slate-800 tracking-wide">
-                    TABEL LAPORAN
+            {/* Right: Live Weather & Tide Forecasts */}
+            <div className="lg:col-span-7 flex flex-col gap-5">
+              <div className="bg-white border border-slate-200 rounded-lg overflow-hidden">
+                <div className="px-5 py-3 bg-[#0b3d7a] border-b-2 border-[#eab308] flex items-center justify-between gap-3">
+                  <div className="text-xs sm:text-sm font-bold text-white tracking-wide">
+                    Prakiraan Cuaca & Waktu Langsung
                   </div>
-                  <div className="text-xs font-mono tabular-nums text-slate-500 shrink-0">
-                    8 kolom standar
+                  <div className="text-[11px] font-medium text-[#facc15] shrink-0">
+                    Kab. Pasuruan
                   </div>
                 </div>
-
-                <div className="overflow-x-auto">
-                  <table className="w-full text-left border-collapse text-xs">
-                    <thead>
-                      <tr className="border-b border-slate-200 bg-slate-50/50 text-slate-600 font-semibold">
-                        <th className="py-2.5 px-3 text-center border-r border-slate-200 whitespace-nowrap">NO</th>
-                        <th className="py-2.5 px-3 border-r border-slate-200 whitespace-nowrap">TANGGAL</th>
-                        <th className="py-2.5 px-3 border-r border-slate-200 whitespace-nowrap">HARI</th>
-                        <th className="py-2.5 px-3 border-r border-slate-200 whitespace-nowrap">PUKUL</th>
-                        <th className="py-2.5 px-3 border-r border-slate-200 whitespace-nowrap">TITIK PANTAU</th>
-                        <th className="py-2.5 px-3 border-r border-slate-200 text-right whitespace-nowrap">TMA</th>
-                        <th className="py-2.5 px-3 border-r border-slate-200 text-right whitespace-nowrap">LIMPASAN</th>
-                        <th className="py-2.5 px-3 whitespace-nowrap">DOKUMENTASI</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-slate-200 text-slate-700">
-                      <tr>
-                        <td className="py-3 px-3 text-center font-mono tabular-nums border-r border-slate-100">1</td>
-                        <td className="py-3 px-3 font-mono tabular-nums border-r border-slate-100 whitespace-nowrap">26/12/2026</td>
-                        <td className="py-3 px-3 border-r border-slate-100 whitespace-nowrap">Sabtu</td>
-                        <td className="py-3 px-3 font-mono tabular-nums border-r border-slate-100 whitespace-nowrap">07:00</td>
-                        <td className="py-3 px-3 font-medium text-slate-900 border-r border-slate-100 whitespace-nowrap">Bendung Utama Purwosari</td>
-                        <td className="py-3 px-3 font-mono tabular-nums text-right border-r border-slate-100 whitespace-nowrap">145 cm</td>
-                        <td className="py-3 px-3 font-mono tabular-nums text-right border-r border-slate-100 whitespace-nowrap">0 cm</td>
-                        <td className="py-3 px-3 text-slate-500 whitespace-nowrap">Normal</td>
-                      </tr>
-                      <tr>
-                        <td className="py-3 px-3 text-center font-mono tabular-nums border-r border-slate-100">2</td>
-                        <td className="py-3 px-3 font-mono tabular-nums border-r border-slate-100 whitespace-nowrap">26/12/2026</td>
-                        <td className="py-3 px-3 border-r border-slate-100 whitespace-nowrap">Sabtu</td>
-                        <td className="py-3 px-3 font-mono tabular-nums border-r border-slate-100 whitespace-nowrap">14:15</td>
-                        <td className="py-3 px-3 font-medium text-slate-900 border-r border-slate-100 whitespace-nowrap">Pos Pantau Pandaan</td>
-                        <td className="py-3 px-3 font-mono tabular-nums text-right border-r border-slate-100 whitespace-nowrap">185 cm</td>
-                        <td className="py-3 px-3 font-mono tabular-nums text-right text-amber-700 font-medium border-r border-slate-100 whitespace-nowrap">12 cm</td>
-                        <td className="py-3 px-3 text-slate-500 whitespace-nowrap">Tautan foto</td>
-                      </tr>
-                      <tr>
-                        <td className="py-3 px-3 text-center font-mono tabular-nums border-r border-slate-100">3</td>
-                        <td className="py-3 px-3 font-mono tabular-nums border-r border-slate-100 whitespace-nowrap">27/12/2026</td>
-                        <td className="py-3 px-3 border-r border-slate-100 whitespace-nowrap">Minggu</td>
-                        <td className="py-3 px-3 font-mono tabular-nums border-r border-slate-100 whitespace-nowrap">07:00</td>
-                        <td className="py-3 px-3 font-medium text-slate-900 border-r border-slate-100 whitespace-nowrap">Saluran Kejayan Selatan</td>
-                        <td className="py-3 px-3 font-mono tabular-nums text-right border-r border-slate-100 whitespace-nowrap">118 cm</td>
-                        <td className="py-3 px-3 font-mono tabular-nums text-right border-r border-slate-100 whitespace-nowrap">0 cm</td>
-                        <td className="py-3 px-3 text-slate-500 whitespace-nowrap">Aman</td>
-                      </tr>
-                      <tr className="bg-slate-50/40">
-                        <td className="py-3 px-3 text-center font-mono tabular-nums text-slate-400 border-r border-slate-100">4</td>
-                        <td className="py-3 px-3 text-slate-400 border-r border-slate-100" colSpan={7}>
-                          Baris baru otomatis ditambahkan saat laporan disimpan
-                        </td>
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
+                <LiveClockWeatherPanel stacked />
               </div>
 
-              <div className="grid grid-cols-3 gap-4 mt-5">
-                <div className="bg-white border border-slate-200 rounded-md p-3.5">
-                  <div className="font-mono text-lg font-semibold text-slate-900 tabular-nums">1</div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">Akun Admin (Google)</div>
-                </div>
-                <div className="bg-white border border-slate-200 rounded-md p-3.5">
-                  <div className="font-mono text-lg font-semibold text-blue-700 tabular-nums">4</div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">UPT (Username & Sandi)</div>
-                </div>
-                <div className="bg-white border border-slate-200 rounded-md p-3.5">
-                  <div className="font-mono text-lg font-semibold text-slate-900 tabular-nums">57</div>
-                  <div className="text-[11px] text-slate-500 mt-0.5">Petugas (Username & Sandi)</div>
-                </div>
-              </div>
+              <ProbolinggoTidePanel />
             </div>
           </div>
 
@@ -328,7 +263,7 @@ export function SignInView({
       </main>
 
       <footer className="border-t border-slate-200 bg-white">
-        <div className="max-w-6xl mx-auto px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
+        <div className="max-w-7xl mx-auto px-6 py-5 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-slate-500">
           <span>Dinas Sumber Daya Air, Bina Marga dan Bina Konstruksi Kabupaten Pasuruan</span>
           <span>Pantau Banjir · Terintegrasi Firebase</span>
         </div>

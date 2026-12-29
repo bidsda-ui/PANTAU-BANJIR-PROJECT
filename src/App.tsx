@@ -805,8 +805,8 @@ function WorkspaceApp() {
               : 'Akses Aplikasi';
 
   const sidebarContent = (
-    <div className="flex flex-col h-full bg-white border-r border-slate-200">
-      <div className="h-16 px-4 bg-[#0b3d7a] border-b-2 border-[#eab308] flex items-center justify-between gap-2 shrink-0">
+    <div className="flex flex-col h-full bg-[#0b3d7a] border-r-2 border-[#eab308] text-white">
+      <div className="h-16 px-4 bg-[#082f5e] border-b-2 border-[#eab308] flex items-center justify-between gap-2 shrink-0">
         <div className="min-w-0">
           <div className="font-display text-sm font-bold tracking-wide text-white leading-tight truncate">
             PANTAU BANJIR
@@ -819,7 +819,7 @@ function WorkspaceApp() {
           type="button"
           onClick={() => setIsMobileMenuOpen(false)}
           aria-label="Tutup menu"
-          className="lg:hidden p-1.5 text-white/80 hover:bg-white/15 rounded-md cursor-pointer"
+          className="lg:hidden p-1.5 text-[#facc15] hover:bg-white/15 rounded-md cursor-pointer"
         >
           <X className="w-4 h-4" />
         </button>
@@ -827,10 +827,10 @@ function WorkspaceApp() {
 
       <div className="flex-1 overflow-y-auto px-3 py-4 space-y-6">
         <div>
-          <div className="px-2.5 mb-2 text-[11px] font-medium text-slate-500">
+          <div className="px-2.5 mb-2 text-[11px] font-semibold uppercase tracking-wider text-[#facc15]">
             Menu Utama
           </div>
-          <nav className="space-y-0.5">
+          <nav className="space-y-1">
             {navItems.map((item) => {
               const Icon = item.icon;
               const active = activeTab === item.id;
@@ -842,18 +842,26 @@ function WorkspaceApp() {
                     setActiveTab(item.id);
                     setIsMobileMenuOpen(false);
                   }}
-                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 text-sm font-medium rounded-md transition-colors whitespace-nowrap cursor-pointer ${
+                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 text-sm rounded-md transition-colors whitespace-nowrap cursor-pointer ${
                     active
-                      ? 'bg-[#eff4fa] text-[#0b3d7a] font-semibold'
-                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                      ? 'bg-[#facc15] text-[#082f5e] font-bold shadow-sm'
+                      : 'text-white/90 font-medium hover:bg-white/12 hover:text-[#facc15]'
                   }`}
                 >
                   <span className="inline-flex items-center gap-2.5">
-                    <Icon className="w-4 h-4 shrink-0" />
+                    <Icon
+                      className={`w-4 h-4 shrink-0 ${
+                        active ? 'text-[#082f5e]' : 'text-[#facc15]/90'
+                      }`}
+                    />
                     {item.label}
                   </span>
                   {item.badge !== undefined && item.badge > 0 && (
-                    <span className="text-xs font-mono tabular-nums text-slate-500">
+                    <span
+                      className={`text-xs font-mono tabular-nums font-semibold ${
+                        active ? 'text-[#082f5e]/85' : 'text-[#facc15]'
+                      }`}
+                    >
                       {item.badge}
                     </span>
                   )}
@@ -864,28 +872,30 @@ function WorkspaceApp() {
         </div>
 
         {/* Active role permissions overview */}
-        <div className="px-2.5 pt-4 border-t border-slate-100">
-          <div className="text-[11px] font-medium text-slate-500 mb-1.5">
-            Peran Akun Aktif
-          </div>
-          <div className="text-xs font-semibold text-slate-900 mb-1">
-            {session.slotLabel}
-          </div>
-          <div className="text-[11px] text-slate-500 leading-relaxed">
-            {session.role ? ROLE_LABELS[session.role] : ''} ·{' '}
-            {[
-              session.permissions.canGrantLogin ? 'Kelola login' : null,
-              session.permissions.canEditReports ? 'Ubah tabel' : null,
-              session.permissions.canCreateReports ? 'Isi tabel' : null,
-              session.permissions.canExportExcel ? 'Unduh Excel' : null,
-            ]
-              .filter(Boolean)
-              .join(', ')}
+        <div className="pt-4 border-t border-white/15">
+          <div className="rounded-md bg-[#082f5e]/70 border border-[#eab308]/40 px-3 py-2.5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-[#facc15] mb-1">
+              Peran Akun Aktif
+            </div>
+            <div className="text-xs font-bold text-white mb-1">
+              {session.slotLabel}
+            </div>
+            <div className="text-[11px] text-blue-100/90 leading-relaxed">
+              {session.role ? ROLE_LABELS[session.role] : ''} ·{' '}
+              {[
+                session.permissions.canGrantLogin ? 'Kelola login' : null,
+                session.permissions.canEditReports ? 'Ubah tabel' : null,
+                session.permissions.canCreateReports ? 'Isi tabel' : null,
+                session.permissions.canExportExcel ? 'Unduh Excel' : null,
+              ]
+                .filter(Boolean)
+                .join(', ')}
+            </div>
           </div>
         </div>
       </div>
 
-      <div className="p-3 border-t border-slate-200 shrink-0">
+      <div className="p-3 bg-[#082f5e] border-t-2 border-[#eab308]/75 shrink-0">
         <div className="flex items-center justify-between gap-2 px-2 py-1.5">
           <div className="flex items-center gap-2.5 min-w-0">
             {(() => {
@@ -901,19 +911,19 @@ function WorkspaceApp() {
                   src={activeAvatarSrc}
                   alt={session.slotLabel || user.displayName || 'Profil'}
                   referrerPolicy="no-referrer"
-                  className="w-7 h-7 rounded-full object-cover shrink-0 border border-slate-200"
+                  className="w-8 h-8 rounded-full object-cover shrink-0 border-2 border-[#facc15] bg-white"
                 />
               ) : (
-                <div className="w-7 h-7 rounded-full bg-slate-200 text-slate-700 text-xs font-semibold flex items-center justify-center shrink-0">
+                <div className="w-8 h-8 rounded-full bg-[#facc15] text-[#082f5e] text-xs font-bold flex items-center justify-center shrink-0">
                   {(session.slotLabel || user.email || 'P').charAt(0).toUpperCase()}
                 </div>
               );
             })()}
             <div className="min-w-0">
-              <div className="text-xs font-semibold text-slate-900 truncate">
+              <div className="text-xs font-bold text-white truncate">
                 {session.slotLabel}
               </div>
-              <div className="text-[11px] font-mono text-slate-500 truncate">
+              <div className="text-[11px] font-mono text-blue-100/85 truncate">
                 {session.username || extractUsernameFromEmail(userEmail)}
               </div>
             </div>
@@ -923,7 +933,7 @@ function WorkspaceApp() {
             onClick={() => void signOutUser()}
             title="Keluar akun"
             aria-label="Keluar akun"
-            className="p-1.5 text-slate-500 hover:text-red-700 hover:bg-red-50 rounded-md shrink-0 cursor-pointer"
+            className="p-1.5 text-[#facc15] hover:text-white hover:bg-red-600/80 rounded-md shrink-0 transition-colors cursor-pointer"
           >
             <LogOut className="w-4 h-4" />
           </button>

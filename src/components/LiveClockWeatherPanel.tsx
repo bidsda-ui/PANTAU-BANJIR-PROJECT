@@ -178,7 +178,7 @@ function formatDayMonthIndo(isoDate: string): string {
   return `${parts[2]} ${bulan}`;
 }
 
-export function LiveClockWeatherPanel() {
+export function LiveClockWeatherPanel({ stacked = false }: { stacked?: boolean } = {}) {
   const [now, setNow] = useState<Date>(() => new Date());
   const [weather, setWeather] = useState<WeatherSnapshot | null>(null);
   const [loading, setLoading] = useState(true);
@@ -261,10 +261,20 @@ export function LiveClockWeatherPanel() {
   const TomorrowIcon = tomorrowInfo?.icon ?? Cloud;
 
   return (
-    <div className="p-5 sm:p-6 bg-white">
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch">
+    <div className={stacked ? 'p-4 sm:p-5 bg-white' : 'p-5 sm:p-6 bg-white'}>
+      <div
+        className={
+          stacked
+            ? 'grid grid-cols-1 gap-4 items-stretch'
+            : 'grid grid-cols-1 xl:grid-cols-12 gap-4 items-stretch'
+        }
+      >
         {/* Live Clock & Date Card (Pukul, Hari, Tanggal, Bulan, Tahun) */}
-        <div className="xl:col-span-5 rounded-lg border border-slate-200 bg-[#f8fafc] p-4 sm:p-5 flex flex-col justify-between gap-4">
+        <div
+          className={`${
+            stacked ? '' : 'xl:col-span-5'
+          } rounded-lg border border-slate-200 bg-[#f8fafc] p-4 sm:p-5 flex flex-col justify-between gap-4`}
+        >
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#1254a1] mb-1">
@@ -319,7 +329,7 @@ export function LiveClockWeatherPanel() {
         </div>
 
         {/* Weather Cards: Hari Ini & Besok */}
-        <div className="xl:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className={`${stacked ? '' : 'xl:col-span-7'} grid grid-cols-1 sm:grid-cols-2 gap-4`}>
           {/* Today */}
           <div className="rounded-lg border border-slate-200 bg-white p-4 sm:p-5 flex flex-col justify-between gap-3">
             <div className="flex items-start justify-between gap-2">

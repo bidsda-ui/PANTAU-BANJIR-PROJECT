@@ -1,37 +1,38 @@
-# PANTAU BANJIR — Kab. Pasuruan (Versi 0 / v0.1.0)
+# PANTAU BANJIR — Kab. Pasuruan (Versi 1 / v1.0.0)
 
 Aplikasi web pemantauan dan pelaporan tinggi muka air banjir untuk **Dinas Sumber Daya Air, Bina Marga dan Bina Konstruksi Kabupaten Pasuruan**.
 
-## Fitur Utama (v0)
+## Fitur Utama (v1.0.0)
 - **Dashboard Pemantauan**: Ringkasan status titik pantau, jam & tanggal langsung, prakiraan cuaca hari ini & besok, serta prakiraan pasang surut perairan Probolinggo.
-- **Isi Laporan**: Input laporan kondisi air termasuk **waktu retensi genangan (menit)**, pemilihan banyak titik pantau sekaligus (`+`), penamaan foto otomatis (`hhbbtttt_nama titik pantau.jpg`), unggah hingga **3 foto** (`+ Tambah Foto`), dan keterangan kondisi lapangan.
+- **Isi Laporan**: Input laporan kondisi air termasuk **waktu retensi genangan (menit)**, pemilihan titik pantau terhubung peta, penamaan foto otomatis (`hhbbtttt_nama titik pantau.jpg`), unggah hingga **3 foto**, dan keterangan kondisi lapangan. Penyimpanan laporan berlangsung cepat tanpa mengunggah otomatis ke Google Drive dari form input.
+- **Upload GDrive (Khusus Admin)**: Menu terpusat di bawah **Isi Laporan** untuk mengunggah foto laporan secara terpilih/massal ke folder **Google Drive** resmi dengan pratinjau status, progres unggah, dan pesan error berbahasa Indonesia yang jelas.
+- **Kontrol Visibilitas Google Drive**: Seluruh tombol **Buka Folder GDrive**, pengaturan folder, dan tautan Google Drive disembunyikan dari akun non-Admin (UPT & Petugas).
 - **Tabel Laporan & Ekspor Dokumen**: Cetak langsung ke file **PDF ukuran A4** (lanskap) dan ekspor **Excel (`.xlsx`)** dengan kolom `DOKUMENTASI` khusus gambar (hingga 3 foto berdampingan) dan kolom `KETERANGAN`.
 - **Peta Titik Pantau**: Peta interaktif berbasis OpenStreetMap/Leaflet yang terhubung dengan daftar titik pantau dan pengelolaan file **KMZ** (khusus Admin).
-- **Akses Aplikasi (Admin)**: Manajemen akun petugas, penetapan satu atau beberapa titik pantau per petugas, serta pengaturan tautan folder **Google Drive** (khusus Admin).
+- **Akses Aplikasi & Foto Profil (Khusus Admin)**: Manajemen akun Admin, UPT, dan Petugas (Email/Password maupun Google), penetapan beberapa titik pantau per akun (`+`), serta unggah/ganti/hapus **foto profil** tiap akun yang langsung tampil di tabel dan sudut kiri bawah menu samping.
 
-## Cara Mempublikasikan di GitHub Pages (Otomatis)
-Repositori ini sudah dilengkapi file otomatis `.github/workflows/deploy.yml` dan konfigurasi `vite.config.ts` (`base: './'`).
+## Publikasi Otomatis di GitHub Pages
+Repositori ini menggunakan `.github/workflows/deploy.yml` berbasis **Bun** (`bun install` & `bun run build`) dan konfigurasi `vite.config.ts` (`base: './'`).
 
-1. Buka repositori Anda di **GitHub**, lalu klik menu **Settings**.
-2. Di sisi kiri, pilih **Pages**.
-3. Pada bagian **Build and deployment → Source**, pilih **GitHub Actions**.
-4. Setiap ada perubahan baru yang dikirim (*push*) ke branch **`main`**, GitHub akan otomatis membangun dan menayangkan aplikasi.
+1. Buka repositori Anda di **GitHub**, lalu klik menu **Settings → Pages**.
+2. Pada bagian **Build and deployment → Source**, pilih **GitHub Actions**.
+3. Setiap perubahan baru yang dikirim (*push*) ke branch **`main`** akan otomatis dibangun dan ditayangkan ke GitHub Pages.
 
-## Catatan Penting: Login Google di GitHub Pages
-Agar tombol **Login** tetap berfungsi setelah aplikasi tayang di alamat `https://<username>.github.io/<nama-repo>/`:
-1. Buka **Firebase Console** (`https://console.firebase.google.com/`), lalu pilih proyek yang terhubung.
-2. Masuk ke menu **Authentication → Settings → Authorized domains**.
-3. Klik **Add domain**, lalu masukkan domain GitHub Pages Anda (contoh: `<username>.github.io`, cukup nama domainnya tanpa `https://` dan tanpa garis miring).
+## Checklist Konfigurasi Layanan Cloud
+Agar seluruh fitur berjalan lancar di domain publik (`https://<username>.github.io/<nama-repo>/`):
+1. **Firebase Authorized Domains**: Di **Firebase Console → Authentication → Settings → Authorized domains**, tambahkan domain `<username>.github.io`.
+2. **Firebase Email/Password Provider**: Di **Firebase Console → Authentication → Sign-in method**, pastikan **Email/Password** berstatus **Enabled** agar Admin dapat membuat akun Petugas/UPT berbasis username & password.
+3. **Google Drive API**: Di **Google Cloud Console → APIs & Services → Library** pada project **`gen-lang-client-0296539442`**, pastikan **Google Drive API** berstatus **Enabled** agar menu **Upload GDrive** dapat mengunggah foto.
 
 ## Catatan Keamanan
 File `firestore.rules` dan `firebase-blueprint.json` disertakan di repositori ini. Harap tinjau dan perkuat aturan keamanan database tersebut secara berkala sebelum aplikasi dibagikan secara luas.
 
 ## Menjalankan di Komputer Lokal (Opsional)
 ```bash
-npm install
-npm run dev
+bun install
+bun run dev
 ```
 Untuk membuat file build siap tayang:
 ```bash
-npm run build
+bun run build
 ```
