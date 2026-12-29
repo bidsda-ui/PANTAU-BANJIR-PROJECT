@@ -3,6 +3,7 @@ import {
   ArrowDown,
   ArrowUp,
   ArrowUpDown,
+  Calendar,
   Camera,
   Download,
   Plus,
@@ -10,6 +11,7 @@ import {
   Search,
   Trash2,
   Waves,
+  X,
 } from 'lucide-react';
 import {
   MeasurementUnit,
@@ -56,6 +58,8 @@ export function ReportsTable({
 }: ReportsTableProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [locationFilter, setLocationFilter] = useState<string>('all');
+  const [startDate, setStartDate] = useState<string>('');
+  const [endDate, setEndDate] = useState<string>('');
   const [overflowFilter, setOverflowFilter] = useState<'all' | 'overflow' | 'normal'>('all');
   const [sortKey, setSortKey] = useState<ReportSortKey>('tanggal');
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
@@ -72,10 +76,28 @@ export function ReportsTable({
     return Array.from(set).sort((a, b) => a.localeCompare(b, 'id'));
   }, [reports]);
 
+  const periodLabel = useMemo(() => {
+    if (!startDate && !endDate) return '';
+    if (startDate && endDate) {
+      const [lo, hi] = startDate <= endDate ? [startDate, endDate] : [endDate, startDate];
+      return lo === hi
+        ? formatNumericDate(lo)
+        : `${formatNumericDate(lo)} – ${formatNumericDate(hi)}`;
+    }
+    if (startDate) return `Mulai ${formatNumericDate(startDate)}`;
+    return `s.d. ${formatNumericDate(endDate)}`;
+  }, [startDate, endDate]);
+
   const filteredReports = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const [loDate, hiDate] =
+      startDate && endDate && startDate > endDate
+        ? [endDate, startDate]
+        : [startDate, endDate];
     const matched = reports.filter((r) => {
       if (locationFilter !== 'all' && r.titikPantau !== locationFilter) return false;
+      if (loDate && r.tanggal < loDate) return false;
+      if (hiDate && r.tanggal > hiDate) return false;
       if (overflowFilter === 'overflow' && r.tinggiLimpasan <= 0) return false;
       if (overflowFilter === 'normal' && r.tinggiLimpasan > 0) return false;
       if (!q) return true;
@@ -89,7 +111,7 @@ export function ReportsTable({
       );
     });
     return sortReportsClient(matched, sortKey, sortDir);
-  }, [reports, searchQuery, locationFilter, overflowFilter, sortKey, sortDir]);
+  }, [reports, searchQuery, locationFilter, startDate, endDate, overflowFilter, sortKey, sortDir]);
 
   const summary = useMemo(() => {
     let maxTmaCm = 0;
@@ -146,6 +168,7 @@ export function ReportsTable({
     try {
       const filterParts: string[] = [];
       if (locationFilter !== 'all') filterParts.push(`Titik Pantau: ${locationFilter}`);
+      if (periodLabel) filterParts.push(`Periode: ${periodLabel}`);
       if (overflowFilter === 'overflow') filterParts.push('Ada Limpasan');
       if (overflowFilter === 'normal') filterParts.push('Normal');
       await exportReportsToPdf(rows, {
@@ -173,6 +196,7 @@ export function ReportsTable({
         <p className="text-[10px] text-slate-700 mt-1">
           {filteredReports.length} baris laporan
           {locationFilter !== 'all' ? ` · Titik Pantau: ${locationFilter}` : ''}
+          {periodLabel ? ` · Periode: ${periodLabel}` : ''}
         </p>
       </div>
 
@@ -243,6 +267,54 @@ export function ReportsTable({
                   ))}
                 </select>
               )}
+
+              <div className="inline-flex flex-wrap items-center gap-1.5" role="group" aria-label="Filter periode tanggal">
+                <label className="relative inline-flex items-center">
+                  <span className="text-[9px] font-medium text-slate-500 bg-white px-1 leading-none absolute -top-1.5 left-2 pointer-events-none select-none">
+                    Tanggal Awal
+                  </span>
+                  <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
+                  <input
+                    type="date"
+                    value={startDate}
+                    max={endDate || undefined}
+                    onChange={(e) => setStartDate(e.target.value)}
+                    aria-label="Tanggal awal"
+                    title="Tanggal awal"
+                    className="pl-8 pr-2.5 py-2 text-xs font-mono text-slate-700 bg-white border border-slate-300 rounded-md focus:border-blue-700"
+                  />
+                </label>
+                <span className="text-xs font-medium text-slate-400 select-none" aria-hidden="true">-</span>
+                <label className="relative inline-flex items-center">
+                  <span className="text-[9px] font-medium text-slate-500 bg-white px-1 leading-none absolute -top-1.5 left-2 pointer-events-none select-none">
+                    Tanggal Akhir
+                  </span>
+                  <Calendar className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 pointer-events-none" />
+                  <input
+                    type="date"
+                    value={endDate}
+                    min={startDate || undefined}
+                    onChange={(e) => setEndDate(e.target.value)}
+                    aria-label="Tanggal akhir"
+                    title="Tanggal akhir"
+                    className="pl-8 pr-2.5 py-2 text-xs font-mono text-slate-700 bg-white border border-slate-300 rounded-md focus:border-blue-700"
+                  />
+                </label>
+                {(startDate || endDate) && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStartDate('');
+                      setEndDate('');
+                    }}
+                    title="Hapus filter periode"
+                    aria-label="Hapus filter periode"
+                    className="p-2 text-slate-400 hover:text-slate-700 hover:bg-slate-100 border border-slate-200 rounded-md transition-colors cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
 
               {permissions.canExportExcel && (
                 <>
@@ -410,6 +482,8 @@ export function ReportsTable({
               onClick={() => {
                 setSearchQuery('');
                 setLocationFilter('all');
+                setStartDate('');
+                setEndDate('');
                 setOverflowFilter('all');
               }}
               className="px-3.5 py-1.5 text-xs font-medium text-blue-700 border border-blue-200 bg-blue-50 rounded-md hover:bg-blue-100 cursor-pointer"
