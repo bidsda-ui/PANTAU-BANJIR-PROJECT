@@ -28,7 +28,7 @@ Aplikasi mendukung 4 peran dengan pembatasan akses berbasis *Firebase Auth* dan 
 
 | Peran | Jumlah Slot | Metode Login | Lihat Dashboard & Peta | Kelola Titik Pantau / KMZ | Isi Laporan | Edit / Hapus Laporan | Cetak A4 & Ekspor Excel | Kelola Akses Aplikasi |
 | :--- | :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: |
-| **Admin** | 1 | Akun Google | Ya | Ya | Ya | Ya | Ya | Ya |
+| **Admin** | 1 |  | Ya | Ya | Ya | Ya | Ya | Ya |
 | **Pimpinan** | 1 | Username & Sandi | Ya | Tidak | Tidak | Tidak | Ya | Tidak |
 | **UPT** | 4 | Username & Sandi | Ya | Ya | Ya | Ya | Ya | Tidak |
 | **Petugas** | 57 | Username & Sandi | Ya | Tidak | Ya | Tidak | Tidak | Tidak |
