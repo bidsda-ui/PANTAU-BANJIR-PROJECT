@@ -53,8 +53,23 @@ function buildFileWebLink(fileId: string): string {
 
 async function parseDriveErrorMessage(res: Response, fallback: string): Promise<string> {
   try {
-    const data = (await res.json()) as { error?: { message?: string } };
-    if (data?.error?.message) return data.error.message;
+    const data = (await res.json()) as {
+      error?: { message?: string; errors?: { reason?: string }[] };
+    };
+    const rawMsg = data?.error?.message || '';
+    const reasons = (data?.error?.errors || []).map((e) => e.reason || '');
+    const lower = rawMsg.toLowerCase();
+    if (
+      reasons.includes('accessNotConfigured') ||
+      lower.includes('has not been used in project') ||
+      lower.includes('is disabled')
+    ) {
+      return 'Google Drive API belum diaktifkan pada project Google Cloud. Aktifkan "Google Drive API" di Google Cloud Console lalu coba unggah kembali dalam beberapa menit.';
+    }
+    if (reasons.includes('insufficientFilePermissions') || reasons.includes('forbidden')) {
+      return 'Akses ditolak oleh Google Drive. Pastikan izin folder dan login akun Google sudah benar.';
+    }
+    if (rawMsg) return rawMsg;
   } catch {
     // Ignore non-JSON error responses
   }

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react';
-import { ArrowRight, Camera, Check, CloudUpload, Download, ExternalLink, FolderCog, Lock, Plus, RotateCcw, X } from 'lucide-react';
+import { ArrowRight, Camera, Check, Download, ExternalLink, FolderCog, Lock, Plus, RotateCcw, X } from 'lucide-react';
 import {
   BLUEPRINT_LIMITS,
   HARI_INDONESIA,
@@ -30,15 +30,8 @@ interface ReportFormProps {
   assignedStation?: string;
   assignedStations?: string[];
   isAdmin: boolean;
-  isGoogleUser: boolean;
   gdriveFolderUrl: string;
   onOpenGdriveSettings: () => void;
-  onUploadPhotosToDrive?: (files: File[]) => Promise<{
-    uploadedCount: number;
-    folderUrl: string;
-    firstFileUrl: string;
-    fallbackUsed: boolean;
-  }>;
   prefillDraft: ReportDraftInput | null;
   onClearPrefill: () => void;
   onSubmit: (input: ReportDraftInput) => Promise<void>;
@@ -68,10 +61,8 @@ export function ReportForm({
   assignedStation = '',
   assignedStations,
   isAdmin,
-  isGoogleUser,
   gdriveFolderUrl,
   onOpenGdriveSettings,
-  onUploadPhotosToDrive,
   prefillDraft,
   onClearPrefill,
   onSubmit,
@@ -107,9 +98,6 @@ export function ReportForm({
   const [keepLocation, setKeepLocation] = useState(true);
   const [errors, setErrors] = useState<ReportValidationErrors>({});
   const [isSaving, setIsSaving] = useState(false);
-  const [autoUploadDrive, setAutoUploadDrive] = useState(true);
-  const [driveUploadError, setDriveUploadError] = useState<string | null>(null);
-  const [driveUploading, setDriveUploading] = useState(false);
   const [justSavedMsg, setJustSavedMsg] = useState<string | null>(null);
   const [photos, setPhotos] = useState<
     { id: string; rawFile: File; previewUrl: string; thumb: string }[]
@@ -258,7 +246,6 @@ export function ReportForm({
     setLimpasanText('');
     setRetensiText('');
     setErrors({});
-    setDriveUploadError(null);
     setJustSavedMsg(null);
   };
 
@@ -302,41 +289,8 @@ export function ReportForm({
 
     setIsSaving(true);
     setErrors({});
-    setDriveUploadError(null);
     try {
-      let nextDokumentasiUrl = candidate.dokumentasiUrl.trim();
-      if (
-        isGoogleUser &&
-        autoUploadDrive &&
-        onUploadPhotosToDrive &&
-        renamedPhotos.length > 0
-      ) {
-        setDriveUploading(true);
-        try {
-          const uploadRes = await onUploadPhotosToDrive(
-            renamedPhotos.map((p) => p.renamedFile),
-          );
-          if (!nextDokumentasiUrl) {
-            nextDokumentasiUrl =
-              uploadRes.uploadedCount > 1
-                ? uploadRes.folderUrl
-                : uploadRes.firstFileUrl || uploadRes.folderUrl;
-          }
-        } catch (err) {
-          const message =
-            err instanceof Error
-              ? err.message
-              : 'Gagal mengunggah foto ke Google Drive.';
-          setDriveUploadError(
-            `${message} Anda dapat mencoba simpan lagi atau matikan centang "Otomatis unggah ke Google Drive" untuk menyimpan laporan saja.`,
-          );
-          return;
-        } finally {
-          setDriveUploading(false);
-        }
-      }
-
-      await onSubmit({ ...candidate, dokumentasiUrl: nextDokumentasiUrl });
+      await onSubmit(candidate);
       setJustSavedMsg(`${candidate.titikPantau.trim()} · ${candidate.pukul}`);
       onClearPrefill();
       setDraft({
@@ -351,7 +305,6 @@ export function ReportForm({
       userEditedKetRef.current = false;
       clearAllPhotos();
     } finally {
-      setDriveUploading(false);
       setIsSaving(false);
     }
   };
@@ -849,36 +802,9 @@ export function ReportForm({
                 </div>
               )}
 
-              {renamedPhotos.length > 0 && isGoogleUser && (
-                <label className="flex items-center gap-2 text-[11px] text-slate-700 cursor-pointer select-none pt-0.5">
-                  <input
-                    type="checkbox"
-                    checked={autoUploadDrive}
-                    onChange={(e) => {
-                      setAutoUploadDrive(e.target.checked);
-                      setDriveUploadError(null);
-                    }}
-                    className="rounded border-slate-300 text-[#0b3d7a] focus:ring-[#0b3d7a]"
-                  />
-                  <CloudUpload className="w-3.5 h-3.5 text-[#1254a1] shrink-0" />
-                  <span>
-                    Otomatis unggah {renamedPhotos.length} foto ke folder Google Drive saat menyimpan
-                  </span>
-                </label>
-              )}
-
-              {renamedPhotos.length > 0 && !isGoogleUser && (
+              {renamedPhotos.length > 0 && (
                 <p className="text-[11px] text-slate-500 leading-relaxed pt-0.5">
-                  Foto tersimpan otomatis di tabel laporan. Admin dapat mengirim foto ini ke Google Drive dari pratinjau Dokumentasi, atau gunakan tombol <strong>Unduh</strong> untuk unggah manual.
-                </p>
-              )}
-
-              {driveUploadError && (
-                <p
-                  role="alert"
-                  className="text-[11px] text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2 leading-relaxed"
-                >
-                  {driveUploadError}
+                  Foto tersimpan otomatis di tabel laporan. Admin dapat mengunggah foto ke Google Drive secara terpusat melalui menu <strong>Upload GDrive</strong> atau pratinjau Dokumentasi, atau gunakan tombol <strong>Unduh</strong> untuk simpan manual.
                 </p>
               )}
             </div>
@@ -970,11 +896,7 @@ export function ReportForm({
               disabled={isSaving}
               className="inline-flex items-center gap-2 px-5 py-2 text-sm font-semibold text-white bg-blue-700 rounded-md hover:bg-blue-800 disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
-              {driveUploading
-                ? 'Mengunggah ke GDrive...'
-                : isSaving
-                  ? 'Menyimpan...'
-                  : 'Simpan ke Tabel'}
+              {isSaving ? 'Menyimpan...' : 'Simpan ke Tabel'}
             </button>
           </div>
         </div>

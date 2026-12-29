@@ -477,9 +477,9 @@ export function DriveBulkSyncView({
                             {status.message}
                           </span>
                         ) : status?.state === 'error' ? (
-                          <span className="inline-flex items-center gap-1.5 text-red-600">
-                            <AlertCircle className="w-3.5 h-3.5 shrink-0" />
-                            <span className="truncate max-w-[200px]" title={status.message}>
+                          <span className="inline-flex items-start gap-1.5 text-red-600 max-w-[300px]">
+                            <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+                            <span className="leading-snug break-words" title={status.message}>
                               {status.message}
                             </span>
                           </span>

@@ -31,7 +31,6 @@ import {
   db,
   ensureDriveAccessToken,
   handleFirestoreError,
-  isCurrentUserGoogleAccount,
   signInWithGoogle,
   signInWithUsernamePassword,
   signOutUser,
@@ -1132,10 +1131,8 @@ function WorkspaceApp() {
               assignedStation={session.assignedStation}
               assignedStations={session.assignedStations}
               isAdmin={session.role === UserRole.ADMIN}
-              isGoogleUser={isCurrentUserGoogleAccount()}
               gdriveFolderUrl={gdriveFolderUrl}
               onOpenGdriveSettings={() => setIsGdriveModalOpen(true)}
-              onUploadPhotosToDrive={handleUploadPhotosToDrive}
               prefillDraft={prefillDraft}
               onClearPrefill={() => setPrefillDraft(null)}
               onSubmit={handleCreateReport}
