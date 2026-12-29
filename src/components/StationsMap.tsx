@@ -186,7 +186,9 @@ export function StationsMap({
         ? `${pin.name} · ${summary.status.label} (${summary.latestTmaText})`
         : `${pin.name} · Belum ada laporan`;
 
-      marker.bindTooltip(tooltipText, {
+      const tooltipEl = document.createElement('span');
+      tooltipEl.textContent = tooltipText;
+      marker.bindTooltip(tooltipEl, {
         direction: 'top',
         opacity: 0.96,
       });

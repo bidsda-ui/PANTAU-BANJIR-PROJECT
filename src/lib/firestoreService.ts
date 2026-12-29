@@ -30,6 +30,7 @@ import {
   generateSafeId,
   getDaysAgoIsoDate,
   getHariFromIsoDate,
+  isSafeHttpUrl,
   normalizeUsername,
 } from './validation';
 
@@ -147,6 +148,12 @@ export async function createUsernameAccountForSlot(
   const primaryStation = stationList[0] ?? '';
 
   try {
+    if (
+      previousGrantForSlot &&
+      previousGrantForSlot.email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL
+    ) {
+      throw new Error('Akun Admin Utama tidak dapat diganti atau dihapus.');
+    }
     if (previousGrantForSlot && previousGrantForSlot.id !== key) {
       await deleteDoc(doc(db, 'accessGrants', previousGrantForSlot.id));
     }
@@ -204,6 +211,13 @@ export async function assignEmailToSlot(
   const primaryStation = stationList[0] ?? '';
 
   try {
+    if (
+      previousGrantForSlot &&
+      previousGrantForSlot.email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL &&
+      email !== BOOTSTRAPPED_ADMIN_EMAIL
+    ) {
+      throw new Error('Akun Admin Utama tidak dapat diganti atau dihapus.');
+    }
     if (previousGrantForSlot && previousGrantForSlot.id !== key) {
       await deleteDoc(doc(db, 'accessGrants', previousGrantForSlot.id));
     }
@@ -315,6 +329,9 @@ export async function updateAccessGrantAvatar(
 }
 
 export async function revokeAccessGrant(grantId: string): Promise<void> {
+  if (grantId === emailToKey(BOOTSTRAPPED_ADMIN_EMAIL)) {
+    throw new Error('Akun Admin Utama tidak dapat dicabut atau dihapus.');
+  }
   const path = `accessGrants/${grantId}`;
   try {
     await deleteDoc(doc(db, 'accessGrants', grantId));
@@ -469,10 +486,14 @@ export async function updateReportDocumentationUrl(
   reportId: string,
   rawUrl: string,
 ): Promise<void> {
+  const trimmed = rawUrl.trim().slice(0, BLUEPRINT_LIMITS.DOK_URL_MAX);
+  if (trimmed && !isSafeHttpUrl(trimmed)) {
+    throw new Error('Tautan dokumentasi harus berupa URL http:// atau https:// yang valid.');
+  }
   const path = `reports/${reportId}`;
   try {
     await updateDoc(doc(db, 'reports', reportId), {
-      dokumentasiUrl: rawUrl.trim().slice(0, BLUEPRINT_LIMITS.DOK_URL_MAX),
+      dokumentasiUrl: trimmed,
       updatedAt: serverTimestamp(),
     });
   } catch (error) {
@@ -484,10 +505,14 @@ export async function saveGdriveFolderUrl(
   adminUid: string,
   rawUrl: string,
 ): Promise<void> {
+  const trimmed = rawUrl.trim().slice(0, BLUEPRINT_LIMITS.DOK_URL_MAX);
+  if (trimmed && !isSafeHttpUrl(trimmed)) {
+    throw new Error('Tautan folder Google Drive harus berupa URL http:// atau https:// yang valid.');
+  }
   const path = 'settings/appConfig';
   try {
     await setDoc(doc(db, 'settings', 'appConfig'), {
-      gdriveFolderUrl: rawUrl.trim().slice(0, BLUEPRINT_LIMITS.DOK_URL_MAX),
+      gdriveFolderUrl: trimmed,
       updatedBy: adminUid,
       updatedAt: serverTimestamp(),
     });

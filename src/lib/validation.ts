@@ -65,13 +65,33 @@ export interface PasswordStrength {
   reason?: string;
 }
 
-export function validateStrongPassword(password: string): PasswordStrength {
+const WEAK_PASSWORD_FRAGMENTS = [
+  '123456',
+  '12345',
+  '1234abcd',
+  'abcdef',
+  'qwerty',
+  'password',
+  'pass123',
+  'admin123',
+  'petugas123',
+  'pasuruan',
+  'banjir',
+  'abc123',
+  '000000',
+  '111111',
+  'letmein',
+];
+
+export function validateStrongPassword(password: string, username = ''): PasswordStrength {
   const hasMin = password.length >= BLUEPRINT_LIMITS.PASSWORD_MIN;
-  const hasLetter = /[a-zA-Z]/.test(password);
+  const hasMax = password.length <= BLUEPRINT_LIMITS.PASSWORD_MAX;
   const hasUpper = /[A-Z]/.test(password);
   const hasLower = /[a-z]/.test(password);
   const hasDigit = /\d/.test(password);
   const hasSymbol = /[^a-zA-Z0-9]/.test(password);
+  const lowerPw = password.toLowerCase();
+  const cleanUser = normalizeUsername(username);
 
   if (!hasMin) {
     return {
@@ -81,15 +101,39 @@ export function validateStrongPassword(password: string): PasswordStrength {
       reason: `Password minimal ${BLUEPRINT_LIMITS.PASSWORD_MIN} karakter.`,
     };
   }
-  if (!hasLetter || !hasDigit) {
+  if (!hasMax) {
+    return {
+      valid: false,
+      score: 0,
+      label: 'Terlalu Lemah',
+      reason: `Password maksimal ${BLUEPRINT_LIMITS.PASSWORD_MAX} karakter.`,
+    };
+  }
+  if (!hasUpper || !hasLower || !hasDigit) {
     return {
       valid: false,
       score: 1,
       label: 'Lemah',
-      reason: 'Password wajib menggabungkan huruf dan angka agar aman.',
+      reason: 'Password wajib memuat huruf besar, huruf kecil, dan angka.',
     };
   }
-  const strong = password.length >= 10 && hasUpper && hasLower && (hasDigit || hasSymbol);
+  if (cleanUser.length >= 3 && lowerPw.includes(cleanUser)) {
+    return {
+      valid: false,
+      score: 1,
+      label: 'Lemah',
+      reason: 'Password tidak boleh memuat username akun.',
+    };
+  }
+  if (WEAK_PASSWORD_FRAGMENTS.some((frag) => lowerPw.includes(frag))) {
+    return {
+      valid: false,
+      score: 1,
+      label: 'Lemah',
+      reason: 'Password mengandung pola umum yang mudah ditebak. Gunakan kombinasi yang lebih acak.',
+    };
+  }
+  const strong = password.length >= 12 && hasUpper && hasLower && hasDigit && (hasSymbol || password.length >= 14);
   return {
     valid: true,
     score: strong ? 3 : 2,
@@ -97,29 +141,33 @@ export function validateStrongPassword(password: string): PasswordStrength {
   };
 }
 
-export function generateStrongPassword(length = 12): string {
+function secureRandomInt(max: number): number {
+  if (typeof crypto === 'undefined' || typeof crypto.getRandomValues !== 'function') {
+    throw new Error('Browser tidak mendukung generator acak aman (Web Crypto API).');
+  }
+  const limit = Math.floor(0x100000000 / max) * max;
+  const buf = new Uint32Array(1);
+  do {
+    crypto.getRandomValues(buf);
+  } while (buf[0] >= limit);
+  return buf[0] % max;
+}
+
+export function generateStrongPassword(length = 14): string {
   const upper = 'ABCDEFGHJKLMNPQRSTUVWXYZ';
   const lower = 'abcdefghijkmnpqrstuvwxyz';
   const digits = '23456789';
-  const all = upper + lower + digits;
-  const pick = (pool: string): string => {
-    if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
-      const buf = new Uint32Array(1);
-      crypto.getRandomValues(buf);
-      return pool[buf[0] % pool.length];
-    }
-    return pool[Math.floor(Math.random() * pool.length)];
-  };
-  const chars = [pick(upper), pick(lower), pick(digits), pick(upper)];
-  for (let i = chars.length; i < Math.max(10, length); i += 1) {
+  const symbols = '!@#$%&*_-';
+  const all = upper + lower + digits + symbols;
+  const pick = (pool: string): string => pool[secureRandomInt(pool.length)];
+  const targetLen = Math.max(12, Math.min(32, length));
+  const chars = [pick(upper), pick(lower), pick(digits), pick(symbols), pick(upper), pick(lower)];
+  for (let i = chars.length; i < targetLen; i += 1) {
     chars.push(pick(all));
   }
-  // Fisher-Yates shuffle
+  // Fisher-Yates shuffle using CSPRNG rejection sampling
   for (let i = chars.length - 1; i > 0; i -= 1) {
-    const j =
-      typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function'
-        ? crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1)
-        : Math.floor(Math.random() * (i + 1));
+    const j = secureRandomInt(i + 1);
     [chars[i], chars[j]] = [chars[j], chars[i]];
   }
   return chars.join('');
@@ -310,10 +358,16 @@ export function getAppShareUrl(): string {
 
 export function generateSafeId(prefix = 'rpt'): string {
   const cleanPrefix = prefix.replace(/[^a-zA-Z0-9_-]/g, '').slice(0, 16) || 'rpt';
-  const rand =
-    typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
-      ? crypto.randomUUID().replace(/-/g, '').slice(0, 16)
-      : Math.random().toString(36).slice(2, 14);
+  let rand = '';
+  if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
+    rand = crypto.randomUUID().replace(/-/g, '').slice(0, 16);
+  } else if (typeof crypto !== 'undefined' && typeof crypto.getRandomValues === 'function') {
+    const bytes = new Uint8Array(8);
+    crypto.getRandomValues(bytes);
+    rand = Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+  } else {
+    throw new Error('Browser tidak mendukung generator ID aman (Web Crypto API).');
+  }
   const ts = Date.now().toString(36);
   return `${cleanPrefix}_${ts}_${rand}`.slice(0, BLUEPRINT_LIMITS.ID_MAX);
 }
@@ -439,8 +493,24 @@ export function clampMeasurement(raw: string | number): number {
 
 export function isSafeHttpUrl(url: string): boolean {
   const trimmed = url.trim();
-  if (!trimmed) return false;
-  return /^https?:\/\/.+/i.test(trimmed);
+  if (!trimmed || /\s/.test(trimmed)) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
+    if (parsed.username || parsed.password) return false;
+    return Boolean(parsed.hostname);
+  } catch {
+    return false;
+  }
+}
+
+export function safeExcelText(raw: string): string {
+  const text = (raw || '').trim();
+  if (!text) return '';
+  if (/^[=+\-@\t\r]/.test(text)) {
+    return `'${text}`;
+  }
+  return text;
 }
 
 export function isDirectImageUrl(url: string): boolean {
@@ -663,13 +733,13 @@ export async function exportReportsToExcel(reports: MonitoringReport[]): Promise
       formatNumericDate(r.tanggal),
       r.hari,
       r.pukul,
-      r.titikPantau,
+      safeExcelText(r.titikPantau),
       formatMeasurement(r.tinggiMukaAir, r.satuan),
       formatMeasurement(r.tinggiLimpasan, r.satuan),
       formatRetentionMinutes(r.waktuRetensiMenit),
       '', // DOKUMENTASI column contains image(s) only — no text
-      (r.dokumentasiKeterangan || '').trim(),
-      r.createdByLabel,
+      safeExcelText(r.dokumentasiKeterangan || ''),
+      safeExcelText(r.createdByLabel),
     ]);
 
     const metas = imageMetaList[index];

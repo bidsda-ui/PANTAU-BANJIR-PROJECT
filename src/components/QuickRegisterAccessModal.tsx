@@ -61,7 +61,7 @@ export function QuickRegisterAccessModal({
   const [selectedRole, setSelectedRole] = useState<UserRole>(UserRole.UPT);
   const [selectedSlotId, setSelectedSlotId] = useState<string>('upt_purwosari');
   const [usernameInput, setUsernameInput] = useState('upt.purwosari');
-  const [passwordInput, setPasswordInput] = useState(() => generateStrongPassword(12));
+  const [passwordInput, setPasswordInput] = useState(() => generateStrongPassword(14));
   const [showPassword, setShowPassword] = useState(false);
   const [emailInput, setEmailInput] = useState('');
   const [activeInput, setActiveInput] = useState(true);
@@ -153,7 +153,7 @@ export function QuickRegisterAccessModal({
         );
         return;
       }
-      const pwCheck = validateStrongPassword(password);
+      const pwCheck = validateStrongPassword(password, username);
       if (!pwCheck.valid) {
         issues.push(`Baris ${idx + 1}: Password untuk "${username}" — ${pwCheck.reason}`);
         return;
@@ -251,9 +251,9 @@ export function QuickRegisterAccessModal({
       );
       return;
     }
-    const pwCheck = validateStrongPassword(passwordInput);
+    const pwCheck = validateStrongPassword(passwordInput, cleanUsername);
     if (!pwCheck.valid) {
-      setError(pwCheck.reason || `Password minimal ${BLUEPRINT_LIMITS.PASSWORD_MIN} karakter dengan huruf dan angka.`);
+      setError(pwCheck.reason || `Password minimal ${BLUEPRINT_LIMITS.PASSWORD_MIN} karakter dengan huruf besar, kecil, dan angka.`);
       return;
     }
     const conflict = grants.find(
@@ -285,7 +285,7 @@ export function QuickRegisterAccessModal({
         ],
         failed: [],
       });
-      setPasswordInput(generateStrongPassword(12));
+      setPasswordInput(generateStrongPassword(14));
       setShowPassword(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal membuat akun login.');
@@ -360,7 +360,7 @@ export function QuickRegisterAccessModal({
   };
 
   const activeSlotObj = ACCESS_SLOTS.find((s) => s.slotId === selectedSlotId);
-  const passwordStrength = validateStrongPassword(passwordInput);
+  const passwordStrength = validateStrongPassword(passwordInput, usernameInput);
   const strengthColor =
     passwordStrength.score === 3
       ? 'bg-emerald-600'
@@ -629,7 +629,7 @@ export function QuickRegisterAccessModal({
                         <button
                           type="button"
                           onClick={() => {
-                            setPasswordInput(generateStrongPassword(12));
+                            setPasswordInput(generateStrongPassword(14));
                             setShowPassword(false);
                           }}
                           className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:text-blue-800 cursor-pointer"

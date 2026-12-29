@@ -13,7 +13,13 @@ import {
 import { doc, getDocFromServer, getFirestore } from 'firebase/firestore';
 import firebaseConfig from '../../firebase-applet-config.json';
 import { OperationType } from '../types';
-import { isInternalAuthEmail, normalizeUsername, usernameToInternalEmail } from './validation';
+import {
+  isInternalAuthEmail,
+  isValidUsername,
+  normalizeUsername,
+  usernameToInternalEmail,
+  validateStrongPassword,
+} from './validation';
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
@@ -128,7 +134,7 @@ export function translateAuthError(error: unknown): string {
     return 'Username ini sudah pernah dipakai pada sistem autentikasi. Gunakan username lain (misalnya tambahkan angka di belakang).';
   }
   if (code === 'auth/weak-password') {
-    return 'Password terlalu lemah. Gunakan minimal 8 karakter dengan kombinasi huruf dan angka.';
+    return 'Password terlalu lemah. Gunakan minimal 10 karakter dengan kombinasi huruf besar, huruf kecil, dan angka.';
   }
   if (code === 'auth/too-many-requests') {
     return 'Terlalu banyak percobaan masuk gagal. Silakan tunggu beberapa menit lalu coba kembali.';
@@ -205,7 +211,11 @@ export async function signInWithUsernamePassword(
   username: string,
   password: string,
 ): Promise<UserCredential> {
-  const internalEmail = usernameToInternalEmail(normalizeUsername(username));
+  const cleanUsername = normalizeUsername(username);
+  if (!isValidUsername(cleanUsername) || !password) {
+    throw new Error('Username atau password salah. Periksa kembali huruf kecil/besar atau hubungi Admin.');
+  }
+  const internalEmail = usernameToInternalEmail(cleanUsername);
   return signInWithEmailAndPassword(auth, internalEmail, password);
 }
 
@@ -218,6 +228,13 @@ export async function provisionUsernameAuthAccount(
   password: string,
 ): Promise<string> {
   const cleanUsername = normalizeUsername(username);
+  if (!isValidUsername(cleanUsername)) {
+    throw new Error('Format username tidak valid.');
+  }
+  const pwCheck = validateStrongPassword(password, cleanUsername);
+  if (!pwCheck.valid) {
+    throw new Error(pwCheck.reason || 'Password belum memenuhi standar keamanan.');
+  }
   const internalEmail = usernameToInternalEmail(cleanUsername);
   const secondaryAuth = getSecondaryAuth();
   try {

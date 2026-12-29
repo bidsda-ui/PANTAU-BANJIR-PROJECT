@@ -252,7 +252,7 @@ export function AccessManagerView({
       setPasswordInput('');
     } else {
       setUsernameInput(existingGrant?.username || slot.defaultUsername);
-      setPasswordInput(generateStrongPassword(12));
+      setPasswordInput(generateStrongPassword(14));
       setShowPassword(false);
     }
     setStationRows(initStationRows(getGrantStations(existingGrant)));
@@ -464,9 +464,9 @@ export function AccessManagerView({
       );
       return;
     }
-    const pwCheck = validateStrongPassword(passwordInput);
+    const pwCheck = validateStrongPassword(passwordInput, cleanUsername);
     if (!pwCheck.valid) {
-      setFormError(pwCheck.reason || `Password minimal ${BLUEPRINT_LIMITS.PASSWORD_MIN} karakter dengan huruf dan angka.`);
+      setFormError(pwCheck.reason || `Password minimal ${BLUEPRINT_LIMITS.PASSWORD_MIN} karakter dengan huruf besar, kecil, dan angka.`);
       return;
     }
 
@@ -496,6 +496,8 @@ export function AccessManagerView({
         password: passwordInput,
         assignedStations: finalStations,
       });
+      setPasswordInput('');
+      setShowPassword(false);
     } catch (err) {
       setFormError(err instanceof Error ? err.message : 'Gagal membuat akun login.');
     } finally {
@@ -514,7 +516,7 @@ export function AccessManagerView({
       </span>
     );
 
-  const passwordStrength = validateStrongPassword(passwordInput);
+  const passwordStrength = validateStrongPassword(passwordInput, usernameInput);
   const strengthColor =
     passwordStrength.score === 3
       ? 'bg-emerald-600'
@@ -1156,7 +1158,7 @@ export function AccessManagerView({
                         <button
                           type="button"
                           onClick={() => {
-                            setPasswordInput(generateStrongPassword(12));
+                            setPasswordInput(generateStrongPassword(14));
                             setShowPassword(false);
                           }}
                           className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:text-blue-800 cursor-pointer"

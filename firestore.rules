@@ -58,10 +58,15 @@ service cloud.firestore {
         && request.auth.token.email.lower() == 'bidsda.pasuruankab@gmail.com';
     }
 
+    function isPrimaryAdminDoc(emailKey) {
+      return emailKey == emailToKey('bidsda.pasuruankab@gmail.com');
+    }
+
     function hasActiveGrant() {
       return isVerifiedUser()
         && exists(/databases/$(database)/documents/accessGrants/$(myEmailKey()))
-        && get(/databases/$(database)/documents/accessGrants/$(myEmailKey())).data.active == true;
+        && get(/databases/$(database)/documents/accessGrants/$(myEmailKey())).data.active == true
+        && get(/databases/$(database)/documents/accessGrants/$(myEmailKey())).data.email.lower() == request.auth.token.email.lower();
     }
 
     function myGrant() {
@@ -168,8 +173,23 @@ service cloud.firestore {
         && data.slotId is string && data.slotId.size() >= 1 && data.slotId.size() <= 40 && data.slotId.matches('^[a-z0-9_]+$')
         && data.slotLabel is string && data.slotLabel.size() >= 1 && data.slotLabel.size() <= 60
         && data.role is string && data.role in ['admin', 'upt', 'petugas']
+        && (
+          (data.role == 'admin' && !data.email.matches('^[a-z0-9._\\-]+@sda-internal\\.app$'))
+          || (
+            data.role in ['upt', 'petugas']
+            && data.email.matches('^[a-z0-9._\\-]+@sda-internal\\.app$')
+            && data.username.size() >= 3
+          )
+        )
         && (!('assignedStation' in data) || (data.assignedStation is string && data.assignedStation.size() <= 120))
-        && (!('assignedStations' in data) || (data.assignedStations is list && data.assignedStations.size() <= 60))
+        && (
+          !('assignedStations' in data)
+          || (
+            data.assignedStations is list
+            && data.assignedStations.size() <= 60
+            && (data.assignedStations.size() == 0 || data.assignedStations.join('|').size() <= 7200)
+          )
+        )
         && (!('avatarThumb' in data) || isValidAvatarThumb(data.avatarThumb))
         && data.canGrantLogin is bool
         && data.canEditReports is bool
@@ -240,7 +260,7 @@ service cloud.firestore {
         && (!('waktuRetensiMenit' in data) || (data.waktuRetensiMenit is number && data.waktuRetensiMenit >= 0 && data.waktuRetensiMenit <= 100000))
         && data.satuan is string && data.satuan in ['cm', 'm']
         && data.dokumentasiUrl is string && data.dokumentasiUrl.size() <= 500
-        && (data.dokumentasiUrl == '' || data.dokumentasiUrl.matches('^https?://.*'))
+        && (data.dokumentasiUrl == '' || data.dokumentasiUrl.matches('^https?://[^\\s]+$'))
         && data.dokumentasiKeterangan is string && data.dokumentasiKeterangan.size() <= 200
         && (!('dokumentasiThumb' in data) || isValidThumb(data.dokumentasiThumb))
         && (
@@ -261,7 +281,7 @@ service cloud.firestore {
       return data.keys().hasAll(['gdriveFolderUrl', 'updatedBy', 'updatedAt'])
         && data.keys().hasOnly(['gdriveFolderUrl', 'updatedBy', 'updatedAt'])
         && data.gdriveFolderUrl is string && data.gdriveFolderUrl.size() <= 500
-        && (data.gdriveFolderUrl == '' || data.gdriveFolderUrl.matches('^https?://.*'))
+        && (data.gdriveFolderUrl == '' || data.gdriveFolderUrl.matches('^https?://[^\\s]+$'))
         && data.updatedBy is string && data.updatedBy == request.auth.uid
         && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128
         && data.updatedBy.matches('^[a-zA-Z0-9_\\-]+$')
@@ -321,9 +341,10 @@ service cloud.firestore {
         && isValidId(userId)
         && isOwner(userId)
         && incoming().uid == existing().uid
+        && incoming().email == existing().email
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
-        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'email', 'photoURL', 'updatedAt']);
+        && incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'photoURL', 'updatedAt']);
       allow delete: if isVerifiedUser() && isValidId(userId) && isOwner(userId);
     }
 
@@ -333,7 +354,7 @@ service cloud.firestore {
     match /accessGrants/{emailKey} {
       allow get: if isVerifiedUser()
         && isValidId(emailKey)
-        && (emailKey == myEmailKey() || isAdmin());
+        && ((emailKey == myEmailKey() && resource.data.email.lower() == request.auth.token.email.lower()) || isAdmin());
       allow list: if isVerifiedUser() && isAdmin();
       allow create: if isVerifiedUser()
         && isValidId(emailKey)
@@ -348,6 +369,15 @@ service cloud.firestore {
         && incoming().email == existing().email
         && incoming().createdAt == existing().createdAt
         && incoming().updatedAt == request.time
+        && (
+          !isPrimaryAdminDoc(emailKey)
+          || (
+            isBootstrappedAdmin()
+            && incoming().role == 'admin'
+            && incoming().slotId == 'admin'
+            && incoming().active == true
+          )
+        )
         && incoming().diff(existing()).affectedKeys().hasOnly([
           'username',
           'slotId',
@@ -364,7 +394,10 @@ service cloud.firestore {
           'assignedBy',
           'updatedAt'
         ]);
-      allow delete: if isVerifiedUser() && isValidId(emailKey) && isAdmin();
+      allow delete: if isVerifiedUser()
+        && isValidId(emailKey)
+        && isAdmin()
+        && !isPrimaryAdminDoc(emailKey);
     }
 
     // ===============================================================
@@ -381,6 +414,7 @@ service cloud.firestore {
         && isValidReport(incoming())
         && canCreateReports()
         && incoming().createdByUid == request.auth.uid
+        && incoming().createdByLabel == (isBootstrappedAdmin() ? 'ADMIN' : myGrant().slotLabel)
         && incoming().createdAt == request.time
         && incoming().updatedAt == request.time;
       allow update: if isValidReport(incoming())
