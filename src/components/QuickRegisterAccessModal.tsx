@@ -1,5 +1,5 @@
-import { useMemo, useState, type FormEvent } from 'react';
-import { Check, Copy, Eye, EyeOff, RefreshCw, UserPlus, Users, X } from 'lucide-react';
+import { useMemo, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Check, Copy, Eye, EyeOff, RefreshCw, Trash2, Upload, UserPlus, Users, X } from 'lucide-react';
 import {
   ACCESS_SLOTS,
   type AccessGrant,
@@ -9,6 +9,7 @@ import {
   UserRole,
 } from '../types';
 import {
+  compressImageToAvatar,
   generateStrongPassword,
   getAppShareUrl,
   isValidEmailFormat,
@@ -29,6 +30,8 @@ interface QuickRegisterAccessModalProps {
     active: boolean,
     previousGrant?: AccessGrant | null,
     assignedStations?: string[],
+    officerName?: string,
+    avatarThumb?: string,
   ) => Promise<void>;
   onAssignAdminEmail: (
     slot: AccessSlot,
@@ -44,7 +47,7 @@ interface QuickRegisterAccessModalProps {
 type ModalMode = 'single' | 'batch';
 
 interface CreatedCredentialCard {
-  items: { slotLabel: string; role: UserRole; username: string; password: string }[];
+  items: { slotLabel: string; role: UserRole; username: string; password: string; officerName?: string }[];
   failed: { slotLabel: string; username: string; reason: string }[];
 }
 
@@ -64,6 +67,10 @@ export function QuickRegisterAccessModal({
   const [passwordInput, setPasswordInput] = useState(() => generateStrongPassword(14));
   const [showPassword, setShowPassword] = useState(false);
   const [emailInput, setEmailInput] = useState('');
+  const [officerNameInput, setOfficerNameInput] = useState('');
+  const [avatarDraft, setAvatarDraft] = useState('');
+  const [avatarProcessing, setAvatarProcessing] = useState(false);
+  const avatarInputRef = useRef<HTMLInputElement | null>(null);
   const [activeInput, setActiveInput] = useState(true);
   const [batchText, setBatchText] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -185,8 +192,35 @@ export function QuickRegisterAccessModal({
 
   const resetAndClose = () => {
     setCreatedCard(null);
+    setOfficerNameInput('');
+    setAvatarDraft('');
+    setAvatarProcessing(false);
     setError(null);
     onClose();
+  };
+
+  const handleAvatarFileChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setError('Pilih file gambar (JPG, PNG, atau WebP) untuk foto profil.');
+      return;
+    }
+    setAvatarProcessing(true);
+    setError(null);
+    try {
+      const compressed = await compressImageToAvatar(file, 180);
+      if (!compressed) {
+        setError('Gambar gagal diproses atau terlalu besar. Gunakan foto lain.');
+        return;
+      }
+      setAvatarDraft(compressed);
+    } catch {
+      setError('Gagal membaca file gambar foto profil.');
+    } finally {
+      setAvatarProcessing(false);
+    }
   };
 
   const handleRoleChange = (role: UserRole) => {
@@ -264,6 +298,12 @@ export function QuickRegisterAccessModal({
       return;
     }
 
+    const cleanOfficerName = officerNameInput.trim().replace(/\s+/g, ' ');
+    if (cleanOfficerName.length > BLUEPRINT_LIMITS.OFFICER_NAME_MAX) {
+      setError(`Nama petugas maksimal ${BLUEPRINT_LIMITS.OFFICER_NAME_MAX} karakter.`);
+      return;
+    }
+
     setIsSaving(true);
     setError(null);
     try {
@@ -273,6 +313,9 @@ export function QuickRegisterAccessModal({
         passwordInput,
         activeInput,
         grantBySlot.get(slot.slotId) ?? null,
+        [],
+        cleanOfficerName,
+        avatarDraft,
       );
       setCreatedCard({
         items: [
@@ -281,10 +324,13 @@ export function QuickRegisterAccessModal({
             role: slot.role,
             username: cleanUsername,
             password: passwordInput,
+            officerName: cleanOfficerName || undefined,
           },
         ],
         failed: [],
       });
+      setOfficerNameInput('');
+      setAvatarDraft('');
       setPasswordInput(generateStrongPassword(14));
       setShowPassword(false);
     } catch (err) {
@@ -328,11 +374,14 @@ export function QuickRegisterAccessModal({
     const appUrl = getAppShareUrl();
     const blocks = createdCard.items.map((item) => {
       const desc =
-        item.role === UserRole.UPT
-          ? 'UPT (isi laporan, ubah tabel, unduh Excel)'
-          : 'Petugas (mengisi Tabel Laporan)';
+        item.role === UserRole.PIMPINAN
+          ? 'Pimpinan (lihat dashboard, titik pantau, tabel laporan, cetak & ekspor)'
+          : item.role === UserRole.UPT
+            ? 'UPT (isi laporan, ubah tabel, unduh Excel)'
+            : 'Petugas (mengisi Tabel Laporan)';
       return [
         `${item.slotLabel} — ${desc}`,
+        ...(item.officerName ? [`Nama Petugas: ${item.officerName}`] : []),
         `Username: ${item.username}`,
         `Password: ${item.password}`,
       ].join('\n');
@@ -344,7 +393,7 @@ export function QuickRegisterAccessModal({
       '',
       ...blocks.map((b, i) => (i > 0 ? `\n${b}` : b)),
       '',
-      'Buka tautan, pilih tab "UPT / Petugas", lalu masukkan Username & Password di atas.',
+      'Buka tautan, pilih tab "Pimpinan / UPT / Petugas", lalu masukkan Username & Password di atas.',
     ].join('\n');
 
     try {
@@ -393,7 +442,7 @@ export function QuickRegisterAccessModal({
         <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
           <div>
             <h2 id="quick-reg-title" className="font-display text-base font-semibold text-slate-900">
-              {createdCard ? 'Kredensial Siap Disalin' : 'Buat Akun Login UPT / Petugas'}
+              {createdCard ? 'Kredensial Siap Disalin' : 'Buat Akun Login Pimpinan / UPT / Petugas'}
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
               {createdCard
@@ -427,7 +476,12 @@ export function QuickRegisterAccessModal({
                     >
                       <div>
                         <span className="text-slate-500 block text-[11px]">Slot</span>
-                        <span className="font-semibold text-slate-900">{item.slotLabel}</span>
+                        <span className="font-semibold text-slate-900 block">{item.slotLabel}</span>
+                        {item.officerName && (
+                          <span className="text-[11px] text-slate-600 block truncate">
+                            {item.officerName}
+                          </span>
+                        )}
                       </div>
                       <div>
                         <span className="text-slate-500 block text-[11px]">Username</span>
@@ -533,10 +587,11 @@ export function QuickRegisterAccessModal({
                   <span className="block text-xs font-medium text-slate-700 mb-1.5">
                     Jenis Akun / Peran
                   </span>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     {[
-                      { role: UserRole.UPT, label: 'UPT (4 slot)', desc: 'Username & Sandi' },
-                      { role: UserRole.PETUGAS, label: 'PETUGAS (57 slot)', desc: 'Username & Sandi' },
+                      { role: UserRole.PIMPINAN, label: 'PIMPINAN (1)', desc: 'Username & Sandi' },
+                      { role: UserRole.UPT, label: 'UPT (4)', desc: 'Username & Sandi' },
+                      { role: UserRole.PETUGAS, label: 'PETUGAS (57)', desc: 'Username & Sandi' },
                       { role: UserRole.ADMIN, label: 'ADMIN', desc: 'Email Google' },
                     ].map((opt) => (
                       <button
@@ -597,85 +652,166 @@ export function QuickRegisterAccessModal({
                     />
                   </div>
                 ) : (
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                  <div className="space-y-3.5">
                     <div>
-                      <label htmlFor="qr-username" className="block text-xs font-medium text-slate-700 mb-1.5">
-                        Username <span className="text-red-600">*</span>
+                      <label htmlFor="qr-officer-name" className="block text-xs font-medium text-slate-700 mb-1.5">
+                        Nama Petugas <span className="text-slate-400 font-normal">(opsional)</span>
                       </label>
                       <input
-                        id="qr-username"
+                        id="qr-officer-name"
                         type="text"
-                        required
-                        autoCapitalize="none"
-                        spellCheck={false}
-                        value={usernameInput}
+                        maxLength={BLUEPRINT_LIMITS.OFFICER_NAME_MAX}
+                        value={officerNameInput}
                         onChange={(e) => {
-                          setUsernameInput(e.target.value.toLowerCase());
+                          setOfficerNameInput(e.target.value);
                           setError(null);
                         }}
-                        placeholder="upt.purwosari"
-                        className="w-full px-3 py-2 text-sm font-mono text-slate-900 bg-white border border-slate-300 rounded-md focus:border-blue-700"
+                        placeholder="contoh: Budi Santoso"
+                        className="w-full px-3 py-2 text-sm text-slate-900 bg-white border border-slate-300 rounded-md focus:border-blue-700"
                       />
-                      <p className="text-[11px] text-slate-400 mt-1">
-                        Huruf kecil, angka, titik, _ atau -
-                      </p>
                     </div>
 
                     <div>
-                      <div className="flex items-center justify-between mb-1.5">
-                        <label htmlFor="qr-password" className="block text-xs font-medium text-slate-700">
-                          Password <span className="text-red-600">*</span>
-                        </label>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setPasswordInput(generateStrongPassword(14));
-                            setShowPassword(false);
-                          }}
-                          className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:text-blue-800 cursor-pointer"
-                        >
-                          <RefreshCw className="w-3 h-3" />
-                          Acak Kuat
-                        </button>
-                      </div>
-                      <div className="relative">
+                      <span className="block text-xs font-medium text-slate-700 mb-1.5">
+                        Unggah Foto Profil <span className="text-slate-400 font-normal">(opsional)</span>
+                      </span>
+                      <div className="flex items-center gap-3 p-2.5 bg-slate-50 border border-slate-200 rounded-md">
+                        <div className="w-12 h-12 rounded-full overflow-hidden border border-slate-300 bg-white flex items-center justify-center shrink-0">
+                          {avatarDraft ? (
+                            <img
+                              src={avatarDraft}
+                              alt="Pratinjau foto profil"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <span className="text-base font-bold text-[#0b3d7a] bg-blue-50 w-full h-full flex items-center justify-center">
+                              {(officerNameInput.trim() || activeSlotObj?.slotLabel || 'P').charAt(0).toUpperCase()}
+                            </span>
+                          )}
+                        </div>
                         <input
-                          id="qr-password"
-                          type={showPassword ? 'text' : 'password'}
+                          ref={avatarInputRef}
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => void handleAvatarFileChange(e)}
+                          className="sr-only"
+                          aria-label="Pilih foto profil petugas"
+                        />
+                        <div className="min-w-0 flex-1 flex flex-wrap items-center gap-2">
+                          <button
+                            type="button"
+                            disabled={avatarProcessing || isSaving}
+                            onClick={() => avatarInputRef.current?.click()}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0b3d7a] bg-white border border-blue-200 rounded-md hover:bg-blue-50 disabled:opacity-60 cursor-pointer"
+                          >
+                            <Upload className="w-3.5 h-3.5" />
+                            {avatarProcessing
+                              ? 'Memproses...'
+                              : avatarDraft
+                                ? 'Ganti Foto'
+                                : 'Unggah Foto'}
+                          </button>
+                          {avatarDraft && (
+                            <button
+                              type="button"
+                              disabled={avatarProcessing || isSaving}
+                              onClick={() => {
+                                setAvatarDraft('');
+                                setError(null);
+                              }}
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-700 bg-white border border-red-200 rounded-md hover:bg-red-50 disabled:opacity-60 cursor-pointer"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              Hapus
+                            </button>
+                          )}
+                          <span className="w-full text-[11px] text-slate-500">
+                            JPG, PNG, atau WebP (otomatis dipotong persegi &amp; dikompresi).
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                      <div>
+                        <label htmlFor="qr-username" className="block text-xs font-medium text-slate-700 mb-1.5">
+                          Username <span className="text-red-600">*</span>
+                        </label>
+                        <input
+                          id="qr-username"
+                          type="text"
                           required
-                          autoComplete="new-password"
-                          value={passwordInput}
+                          autoCapitalize="none"
+                          spellCheck={false}
+                          value={usernameInput}
                           onChange={(e) => {
-                            setPasswordInput(e.target.value);
+                            setUsernameInput(e.target.value.toLowerCase());
                             setError(null);
                           }}
-                          placeholder="Min. 8 karakter (huruf + angka)"
-                          className="w-full pl-3 pr-9 py-2 text-sm font-mono text-slate-900 bg-white border border-slate-300 rounded-md focus:border-blue-700"
+                          placeholder="upt.purwosari"
+                          className="w-full px-3 py-2 text-sm font-mono text-slate-900 bg-white border border-slate-300 rounded-md focus:border-blue-700"
                         />
-                        <button
-                          type="button"
-                          onClick={() => setShowPassword((prev) => !prev)}
-                          aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-                          className="p-1.5 text-slate-400 hover:text-slate-700 absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer"
-                        >
-                          {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-                        </button>
-                      </div>
-                      <div className="mt-1.5 space-y-1">
-                        <div className="grid grid-cols-3 gap-1 h-1">
-                          {[1, 2, 3].map((step) => (
-                            <span
-                              key={step}
-                              className={`rounded-full transition-colors ${
-                                passwordStrength.score >= step ? strengthColor : 'bg-slate-200'
-                              }`}
-                            />
-                          ))}
-                        </div>
-                        <p className="text-[11px] text-slate-500 flex items-center justify-between gap-2">
-                          <span>Dienkripsi Firebase Auth</span>
-                          <span className={`font-medium ${strengthText}`}>{passwordStrength.label}</span>
+                        <p className="text-[11px] text-slate-400 mt-1">
+                          Huruf kecil, angka, titik, _ atau -
                         </p>
+                      </div>
+
+                      <div>
+                        <div className="flex items-center justify-between mb-1.5">
+                          <label htmlFor="qr-password" className="block text-xs font-medium text-slate-700">
+                            Password <span className="text-red-600">*</span>
+                          </label>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPasswordInput(generateStrongPassword(14));
+                              setShowPassword(false);
+                            }}
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-blue-700 hover:text-blue-800 cursor-pointer"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            Acak Kuat
+                          </button>
+                        </div>
+                        <div className="relative">
+                          <input
+                            id="qr-password"
+                            type={showPassword ? 'text' : 'password'}
+                            required
+                            autoComplete="new-password"
+                            value={passwordInput}
+                            onChange={(e) => {
+                              setPasswordInput(e.target.value);
+                              setError(null);
+                            }}
+                            placeholder="Min. 10 karakter (huruf besar, kecil, angka)"
+                            className="w-full pl-3 pr-9 py-2 text-sm font-mono text-slate-900 bg-white border border-slate-300 rounded-md focus:border-blue-700"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => setShowPassword((prev) => !prev)}
+                            aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                            className="p-1.5 text-slate-400 hover:text-slate-700 absolute right-1 top-1/2 -translate-y-1/2 cursor-pointer"
+                          >
+                            {showPassword ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+                          </button>
+                        </div>
+                        <div className="mt-1.5 space-y-1">
+                          <div className="grid grid-cols-3 gap-1 h-1">
+                            {[1, 2, 3].map((step) => (
+                              <span
+                                key={step}
+                                className={`rounded-full transition-colors ${
+                                  passwordStrength.score >= step ? strengthColor : 'bg-slate-200'
+                                }`}
+                              />
+                            ))}
+                          </div>
+                          <p className="text-[11px] text-slate-500 flex items-center justify-between gap-2">
+                            <span>Dienkripsi Firebase Auth</span>
+                            <span className={`font-medium ${strengthText}`}>{passwordStrength.label}</span>
+                          </p>
+                        </div>
                       </div>
                     </div>
                   </div>
@@ -693,7 +829,12 @@ export function QuickRegisterAccessModal({
 
                 {activeSlotObj && (
                   <div className="bg-slate-50 border border-slate-200 rounded-md p-3 text-xs text-slate-600 grid grid-cols-2 gap-1.5">
-                    <div>· Isi Laporan: <strong className="text-slate-900">Ya</strong></div>
+                    <div>
+                      · Isi Laporan:{' '}
+                      <strong className="text-slate-900">
+                        {ROLE_PERMISSION_MATRIX[activeSlotObj.role].canCreateReports ? 'Ya' : 'Tidak'}
+                      </strong>
+                    </div>
                     <div>
                       · Ubah Tabel:{' '}
                       <strong className="text-slate-900">
@@ -731,7 +872,7 @@ export function QuickRegisterAccessModal({
                   </button>
                   <button
                     type="submit"
-                    disabled={isSaving}
+                    disabled={isSaving || avatarProcessing}
                     className="px-4 py-2 text-sm font-semibold text-white bg-blue-700 rounded-md hover:bg-blue-800 disabled:opacity-60 cursor-pointer"
                   >
                     {isSaving ? 'Membuat Akun...' : 'Buat Akun & Aktifkan'}

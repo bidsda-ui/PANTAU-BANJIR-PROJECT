@@ -128,6 +128,11 @@ export function sanitizeStationList(raw: string | string[] | undefined): string[
   return result;
 }
 
+export function sanitizeOfficerName(raw?: string): string {
+  if (typeof raw !== 'string') return '';
+  return raw.trim().replace(/\s+/g, ' ').slice(0, BLUEPRINT_LIMITS.OFFICER_NAME_MAX);
+}
+
 export async function createUsernameAccountForSlot(
   adminUid: string,
   slot: AccessSlot,
@@ -136,6 +141,8 @@ export async function createUsernameAccountForSlot(
   active: boolean,
   previousGrantForSlot?: AccessGrant | null,
   assignedStations: string[] | string = [],
+  rawOfficerName?: string,
+  rawAvatarThumb?: string,
 ): Promise<{ username: string; email: string }> {
   const username = normalizeUsername(rawUsername);
   // Provision Auth user FIRST via secondary Firebase App so Admin session stays intact.
@@ -146,6 +153,13 @@ export async function createUsernameAccountForSlot(
   const perms = ROLE_PERMISSION_MATRIX[slot.role];
   const stationList = sanitizeStationList(assignedStations);
   const primaryStation = stationList[0] ?? '';
+  const hasOfficerName = rawOfficerName !== undefined;
+  const cleanOfficerName = sanitizeOfficerName(rawOfficerName);
+  const hasAvatarUpdate = rawAvatarThumb !== undefined;
+  const cleanAvatar = hasAvatarUpdate ? sanitizeAvatarThumb(rawAvatarThumb) : '';
+  if (hasAvatarUpdate && rawAvatarThumb.trim() && !cleanAvatar) {
+    throw new Error('Format atau ukuran foto profil tidak valid. Gunakan gambar JPG/PNG/WebP yang lebih kecil.');
+  }
 
   try {
     if (
@@ -165,9 +179,11 @@ export async function createUsernameAccountForSlot(
         username,
         slotId: slot.slotId,
         slotLabel: slot.slotLabel,
+        ...(hasOfficerName ? { officerName: cleanOfficerName } : {}),
         role: slot.role,
         assignedStation: primaryStation,
         assignedStations: stationList,
+        ...(hasAvatarUpdate ? { avatarThumb: cleanAvatar } : {}),
         ...perms,
         active,
         assignedBy: adminUid,
@@ -179,9 +195,11 @@ export async function createUsernameAccountForSlot(
         username,
         slotId: slot.slotId,
         slotLabel: slot.slotLabel,
+        officerName: cleanOfficerName,
         role: slot.role,
         assignedStation: primaryStation,
         assignedStations: stationList,
+        avatarThumb: cleanAvatar,
         ...perms,
         active,
         assignedBy: adminUid,
@@ -328,6 +346,25 @@ export async function updateAccessGrantAvatar(
   }
 }
 
+export async function updateAccessGrantOfficerName(
+  adminUid: string,
+  grant: AccessGrant,
+  rawOfficerName: string,
+): Promise<string> {
+  const path = `accessGrants/${grant.id}`;
+  const cleanName = sanitizeOfficerName(rawOfficerName);
+  try {
+    await updateDoc(doc(db, 'accessGrants', grant.id), {
+      officerName: cleanName,
+      assignedBy: adminUid,
+      updatedAt: serverTimestamp(),
+    });
+    return cleanName;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
 export async function revokeAccessGrant(grantId: string): Promise<void> {
   if (grantId === emailToKey(BOOTSTRAPPED_ADMIN_EMAIL)) {
     throw new Error('Akun Admin Utama tidak dapat dicabut atau dihapus.');
@@ -359,7 +396,7 @@ export async function registerBatchUsernameAccounts(
   const created: BatchUsernameCredential[] = [];
   const failed: { slotLabel: string; username: string; reason: string }[] = [];
 
-  for (const item of items.slice(0, 62)) {
+  for (const item of items.slice(0, 63)) {
     const cleanUsername = normalizeUsername(item.username);
     try {
       const internalEmail = await provisionUsernameAuthAccount(cleanUsername, item.password);

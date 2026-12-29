@@ -531,7 +531,7 @@ export function WaterDashboard({
             <PuEmblem className="w-11 h-11 mt-0.5 hidden sm:flex" />
             <div className="min-w-0">
               <p className="text-[11px] font-semibold tracking-wider text-[#facc15] uppercase mb-1">
-                {isPetugasView
+                {isPetugasView || !permissions.canCreateReports
                   ? `SISTEM PEMANTAUAN BANJIR · ${slotLabel}`
                   : 'SISTEM PEMANTAUAN BANJIR'}
               </p>
@@ -1335,7 +1335,9 @@ export function WaterDashboard({
                     Status Terkini per Pos Pantau
                   </h2>
                   <p className="text-xs text-slate-500 mt-0.5">
-                    Klik pos untuk memfilter, atau &ldquo;+ Lapor&rdquo; untuk mengisi data baru.
+                    {permissions.canCreateReports
+                      ? 'Klik pos untuk memfilter, atau "+ Lapor" untuk mengisi data baru.'
+                      : 'Klik pos untuk memfilter seluruh diagram dan rekapitulasi dashboard.'}
                   </p>
                 </div>
                 <button

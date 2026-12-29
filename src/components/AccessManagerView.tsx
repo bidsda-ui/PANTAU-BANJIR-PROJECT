@@ -59,6 +59,8 @@ interface AccessManagerViewProps {
     active: boolean,
     previousGrant?: AccessGrant | null,
     assignedStations?: string[],
+    officerName?: string,
+    avatarThumb?: string,
   ) => Promise<void>;
   onAssignAdminEmail: (
     slot: AccessSlot,
@@ -71,11 +73,12 @@ interface AccessManagerViewProps {
   onToggleActive: (grant: AccessGrant, nextActive: boolean) => Promise<void>;
   onUpdateStations: (grant: AccessGrant, assignedStations: string[]) => Promise<void>;
   onUpdateAvatar: (grant: AccessGrant, avatarThumb: string) => Promise<void>;
+  onUpdateOfficerName: (grant: AccessGrant, officerName: string) => Promise<void>;
   onRevokeGrant: (grantId: string) => Promise<void>;
   onCopyInviteSuccess: (message: string) => void;
 }
 
-type GroupFilter = 'all' | 'admin' | 'upt' | 'petugas' | 'assigned' | 'empty';
+type GroupFilter = 'all' | 'admin' | 'pimpinan' | 'upt' | 'petugas' | 'assigned' | 'empty';
 
 interface StationRowEntry {
   id: string;
@@ -131,6 +134,7 @@ export function AccessManagerView({
   onToggleActive,
   onUpdateStations,
   onUpdateAvatar,
+  onUpdateOfficerName,
   onRevokeGrant,
   onCopyInviteSuccess,
 }: AccessManagerViewProps) {
@@ -144,6 +148,10 @@ export function AccessManagerView({
   const [passwordInput, setPasswordInput] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [emailInput, setEmailInput] = useState('');
+  const [officerNameInput, setOfficerNameInput] = useState('');
+  const [avatarFormDraft, setAvatarFormDraft] = useState('');
+  const [avatarFormProcessing, setAvatarFormProcessing] = useState(false);
+  const avatarFormInputRef = useRef<HTMLInputElement | null>(null);
   const [stationRows, setStationRows] = useState<StationRowEntry[]>(() => [
     { id: makeStationRowId(), selectVal: '', customVal: '' },
   ]);
@@ -156,6 +164,7 @@ export function AccessManagerView({
     role: UserRole;
     username: string;
     password: string;
+    officerName: string;
     assignedStations: string[];
   } | null>(null);
 
@@ -166,6 +175,12 @@ export function AccessManagerView({
   ]);
   const [stationEditSaving, setStationEditSaving] = useState(false);
   const [stationEditError, setStationEditError] = useState<string | null>(null);
+
+  // Dedicated Edit-Officer-Name modal (Admin can update Nama Petugas anytime without changing password)
+  const [officerEditGrant, setOfficerEditGrant] = useState<AccessGrant | null>(null);
+  const [officerEditInput, setOfficerEditInput] = useState('');
+  const [officerEditSaving, setOfficerEditSaving] = useState(false);
+  const [officerEditError, setOfficerEditError] = useState<string | null>(null);
 
   // Dedicated Profile Photo modal (Admin can upload/replace/remove avatar for any account)
   const [avatarEditGrant, setAvatarEditGrant] = useState<AccessGrant | null>(null);
@@ -209,6 +224,7 @@ export function AccessManagerView({
       grant: grantBySlot.get(slot.slotId) ?? null,
     })).filter(({ slot, grant }) => {
       if (groupFilter === 'admin' && slot.group !== 'admin') return false;
+      if (groupFilter === 'pimpinan' && slot.group !== 'pimpinan') return false;
       if (groupFilter === 'upt' && slot.group !== 'upt') return false;
       if (groupFilter === 'petugas' && slot.group !== 'petugas') return false;
       if (groupFilter === 'assigned' && !grant) return false;
@@ -216,6 +232,7 @@ export function AccessManagerView({
       if (!q) return true;
       return (
         slot.slotLabel.toLowerCase().includes(q) ||
+        (grant?.officerName?.toLowerCase().includes(q) ?? false) ||
         (grant?.username?.toLowerCase().includes(q) ?? false) ||
         (grant?.email?.toLowerCase().includes(q) ?? false) ||
         getGrantStations(grant).some((s) => s.toLowerCase().includes(q))
@@ -250,11 +267,16 @@ export function AccessManagerView({
       setEmailInput(existingGrant?.email ?? '');
       setUsernameInput('');
       setPasswordInput('');
+      setOfficerNameInput('');
+      setAvatarFormDraft('');
     } else {
       setUsernameInput(existingGrant?.username || slot.defaultUsername);
       setPasswordInput(generateStrongPassword(14));
       setShowPassword(false);
+      setOfficerNameInput(existingGrant?.officerName ?? '');
+      setAvatarFormDraft(existingGrant?.avatarThumb ?? '');
     }
+    setAvatarFormProcessing(false);
     setStationRows(initStationRows(getGrantStations(existingGrant)));
     setActiveInput(existingGrant ? existingGrant.active : true);
     setFormError(null);
@@ -264,8 +286,61 @@ export function AccessManagerView({
     setEditingSlot(null);
     setEditingExistingGrant(null);
     setSavedSlotCredential(null);
+    setOfficerNameInput('');
+    setAvatarFormDraft('');
+    setAvatarFormProcessing(false);
     setStationRows([{ id: makeStationRowId(), selectVal: '', customVal: '' }]);
     setFormError(null);
+  };
+
+  const handleFormAvatarChange = async (e: ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      setFormError('Pilih file gambar (JPG, PNG, atau WebP) untuk foto profil.');
+      return;
+    }
+    setAvatarFormProcessing(true);
+    setFormError(null);
+    try {
+      const compressed = await compressImageToAvatar(file, 180);
+      if (!compressed) {
+        setFormError('Gambar gagal diproses atau terlalu besar. Gunakan foto lain.');
+        return;
+      }
+      setAvatarFormDraft(compressed);
+    } catch {
+      setFormError('Gagal membaca file gambar foto profil.');
+    } finally {
+      setAvatarFormProcessing(false);
+    }
+  };
+
+  const openOfficerEditor = (grant: AccessGrant) => {
+    setOfficerEditGrant(grant);
+    setOfficerEditInput(grant.officerName ?? '');
+    setOfficerEditError(null);
+  };
+
+  const handleSaveOfficerNameOnly = async (e: FormEvent) => {
+    e.preventDefault();
+    if (!officerEditGrant) return;
+    const clean = officerEditInput.trim().replace(/\s+/g, ' ');
+    if (clean.length > BLUEPRINT_LIMITS.OFFICER_NAME_MAX) {
+      setOfficerEditError(`Nama petugas maksimal ${BLUEPRINT_LIMITS.OFFICER_NAME_MAX} karakter.`);
+      return;
+    }
+    setOfficerEditSaving(true);
+    setOfficerEditError(null);
+    try {
+      await onUpdateOfficerName(officerEditGrant, clean);
+      setOfficerEditGrant(null);
+    } catch (err) {
+      setOfficerEditError(err instanceof Error ? err.message : 'Gagal menyimpan nama petugas.');
+    } finally {
+      setOfficerEditSaving(false);
+    }
   };
 
   const openStationEditor = (grant: AccessGrant) => {
@@ -353,26 +428,34 @@ export function AccessManagerView({
     const roleDesc =
       slot.role === UserRole.ADMIN
         ? 'Admin (akses penuh)'
-        : slot.role === UserRole.UPT
-          ? 'UPT (isi laporan, ubah/hapus tabel, unduh Excel)'
-          : 'Petugas (mengisi Tabel Laporan)';
+        : slot.role === UserRole.PIMPINAN
+          ? 'Pimpinan (lihat dashboard, titik pantau, tabel laporan, cetak & ekspor)'
+          : slot.role === UserRole.UPT
+            ? 'UPT (isi laporan, ubah/hapus tabel, unduh Excel)'
+            : 'Petugas (mengisi Tabel Laporan)';
 
     const assignedStationsList = getGrantStations(grant);
     const stationLine =
       assignedStationsList.length > 0 ? `Titik Pantau: ${assignedStationsList.join(', ')}` : null;
 
+    const officerLine = grant.officerName?.trim()
+      ? `Nama Petugas: ${grant.officerName.trim()}`
+      : null;
+
     const message = grant.username
       ? [
           `Akses Login Aplikasi BukuData aktif.`,
           `Peran: ${slot.slotLabel} — ${roleDesc}`,
+          ...(officerLine ? [officerLine] : []),
           `Username: ${grant.username}`,
           ...(stationLine ? [stationLine] : []),
           `Tautan aplikasi: ${appUrl}`,
-          `Buka tautan, pilih tab "UPT / Petugas", lalu masuk dengan username di atas dan password yang telah diberikan Admin.`,
+          `Buka tautan, pilih tab "Pimpinan / UPT / Petugas", lalu masuk dengan username di atas dan password yang telah diberikan Admin.`,
         ].join('\n')
       : [
           `Akses Login Aplikasi BukuData aktif.`,
           `Peran: ${slot.slotLabel} — ${roleDesc}`,
+          ...(officerLine ? [officerLine] : []),
           `Email Google terdaftar: ${grant.email}`,
           ...(stationLine ? [stationLine] : []),
           `Tautan aplikasi: ${appUrl}`,
@@ -390,9 +473,14 @@ export function AccessManagerView({
     if (!savedSlotCredential) return;
     const appUrl = getAppShareUrl();
     const roleDesc =
-      savedSlotCredential.role === UserRole.UPT
-        ? 'UPT (isi laporan, ubah/hapus tabel, unduh Excel)'
-        : 'Petugas (mengisi Tabel Laporan)';
+      savedSlotCredential.role === UserRole.PIMPINAN
+        ? 'Pimpinan (lihat dashboard, titik pantau, tabel laporan, cetak & ekspor)'
+        : savedSlotCredential.role === UserRole.UPT
+          ? 'UPT (isi laporan, ubah/hapus tabel, unduh Excel)'
+          : 'Petugas (mengisi Tabel Laporan)';
+    const officerLine = savedSlotCredential.officerName
+      ? `Nama Petugas: ${savedSlotCredential.officerName}`
+      : null;
     const stationLine =
       savedSlotCredential.assignedStations.length > 0
         ? `Titik Pantau: ${savedSlotCredential.assignedStations.join(', ')}`
@@ -400,11 +488,12 @@ export function AccessManagerView({
     const message = [
       `Akses Login Aplikasi BukuData aktif.`,
       `Peran: ${savedSlotCredential.slotLabel} — ${roleDesc}`,
+      ...(officerLine ? [officerLine] : []),
       `Username: ${savedSlotCredential.username}`,
       `Password: ${savedSlotCredential.password}`,
       ...(stationLine ? [stationLine] : []),
       `Tautan aplikasi: ${appUrl}`,
-      `Buka tautan, pilih tab "UPT / Petugas", lalu masukkan Username & Password di atas.`,
+      `Buka tautan, pilih tab "Pimpinan / UPT / Petugas", lalu masukkan Username & Password di atas.`,
     ].join('\n');
     try {
       await navigator.clipboard.writeText(message);
@@ -478,6 +567,12 @@ export function AccessManagerView({
       return;
     }
 
+    const cleanOfficerName = officerNameInput.trim().replace(/\s+/g, ' ');
+    if (cleanOfficerName.length > BLUEPRINT_LIMITS.OFFICER_NAME_MAX) {
+      setFormError(`Nama petugas maksimal ${BLUEPRINT_LIMITS.OFFICER_NAME_MAX} karakter.`);
+      return;
+    }
+
     setIsSaving(true);
     setFormError(null);
     try {
@@ -488,12 +583,15 @@ export function AccessManagerView({
         activeInput,
         editingExistingGrant,
         finalStations,
+        cleanOfficerName,
+        avatarFormDraft,
       );
       setSavedSlotCredential({
         slotLabel: editingSlot.slotLabel,
         role: editingSlot.role,
         username: cleanUsername,
         password: passwordInput,
+        officerName: cleanOfficerName,
         assignedStations: finalStations,
       });
       setPasswordInput('');
@@ -703,10 +801,10 @@ export function AccessManagerView({
         <div className="space-y-1">
           <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
             <ShieldCheck className="w-4 h-4 text-blue-700 shrink-0" />
-            Pembuatan Akun UPT & Petugas (Tanpa Email)
+            Pembuatan Akun Pimpinan, UPT &amp; Petugas (Tanpa Email)
           </div>
           <p className="text-xs text-slate-600 leading-relaxed">
-            1. Klik <strong>Buat Akun UPT / Petugas</strong> (satu atau massal) · 2. Tentukan <strong>username & password</strong> · 3. Salin pesan login untuk dikirim via WhatsApp. Bila lupa password, cabut akses lama lalu buat username baru pada slot tersebut.
+            1. Klik <strong>Buat Akun Baru</strong> (satu atau massal) · 2. Tentukan <strong>username &amp; password</strong> · 3. Salin pesan login untuk dikirim via WhatsApp. Bila lupa password, cabut akses lama lalu buat username baru pada slot tersebut.
           </p>
         </div>
         <button
@@ -715,7 +813,7 @@ export function AccessManagerView({
           className="inline-flex items-center justify-center gap-2 px-4 py-2.5 text-sm font-semibold text-white bg-blue-700 rounded-md hover:bg-blue-800 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
         >
           <Plus className="w-4 h-4" />
-          Buat Akun UPT / Petugas
+          Buat Akun Baru
         </button>
       </div>
 
@@ -729,7 +827,7 @@ export function AccessManagerView({
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari nama slot (UPT, PETUGAS 1...) atau username..."
+                placeholder="Cari slot, nama petugas, atau username..."
                 aria-label="Cari pengguna akses"
                 className="w-full pl-9 pr-3 py-2 text-sm text-slate-900 bg-white border border-slate-300 rounded-md focus:border-blue-700"
               />
@@ -743,6 +841,7 @@ export function AccessManagerView({
             {[
               { id: 'all' as GroupFilter, label: `Semua (${ACCESS_SLOTS.length})` },
               { id: 'admin' as GroupFilter, label: 'Admin (1)' },
+              { id: 'pimpinan' as GroupFilter, label: 'Pimpinan (1)' },
               { id: 'upt' as GroupFilter, label: 'UPT (4)' },
               { id: 'petugas' as GroupFilter, label: 'Petugas (57)' },
               { id: 'assigned' as GroupFilter, label: `Terisi (${assignedCount})` },
@@ -830,18 +929,41 @@ export function AccessManagerView({
                             {slot.slotLabel.charAt(0).toUpperCase()}
                           </div>
                         )}
-                        <div className="flex items-center gap-1.5 min-w-0">
-                          <span className="truncate">{slot.slotLabel}</span>
-                          {grant && (
-                            <button
-                              type="button"
-                              onClick={() => openAvatarEditor(grant)}
-                              title="Unggah foto profil"
-                              aria-label={`Unggah foto profil ${slot.slotLabel}`}
-                              className="p-1 text-slate-400 hover:text-[#0b3d7a] hover:bg-blue-50 rounded shrink-0 cursor-pointer"
-                            >
-                              <Camera className="w-3 h-3" />
-                            </button>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5 min-w-0">
+                            <span className="truncate">{slot.slotLabel}</span>
+                            {grant && (
+                              <button
+                                type="button"
+                                onClick={() => openAvatarEditor(grant)}
+                                title="Unggah foto profil"
+                                aria-label={`Unggah foto profil ${slot.slotLabel}`}
+                                className="p-1 text-slate-400 hover:text-[#0b3d7a] hover:bg-blue-50 rounded shrink-0 cursor-pointer"
+                              >
+                                <Camera className="w-3 h-3" />
+                              </button>
+                            )}
+                          </div>
+                          {grant && slot.role !== UserRole.ADMIN && (
+                            <div className="flex items-center gap-1 mt-0.5 min-w-0">
+                              <span
+                                className={`text-[11px] font-normal truncate ${
+                                  grant.officerName ? 'text-slate-600' : 'text-slate-400'
+                                }`}
+                                title={grant.officerName || 'Nama petugas belum diisi'}
+                              >
+                                {grant.officerName || 'Nama petugas belum diisi'}
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => openOfficerEditor(grant)}
+                                title="Ubah nama petugas"
+                                aria-label={`Ubah nama petugas ${slot.slotLabel}`}
+                                className="p-0.5 text-slate-400 hover:text-[#0b3d7a] hover:bg-blue-50 rounded shrink-0 cursor-pointer"
+                              >
+                                <Pencil className="w-2.5 h-2.5" />
+                              </button>
+                            </div>
                           )}
                         </div>
                       </div>
@@ -1045,6 +1167,14 @@ export function AccessManagerView({
                     Akun login berhasil dibuat & aktif
                   </div>
                   <div className="grid grid-cols-2 gap-3 pt-1">
+                    {savedSlotCredential.officerName && (
+                      <div className="col-span-2 pb-1.5 border-b border-emerald-200/70">
+                        <span className="text-slate-500 block text-[11px]">Nama Petugas</span>
+                        <span className="font-semibold text-slate-900">
+                          {savedSlotCredential.officerName}
+                        </span>
+                      </div>
+                    )}
                     <div>
                       <span className="text-slate-500 block text-[11px]">Username</span>
                       <span className="font-mono font-semibold text-slate-900 select-all">
@@ -1131,6 +1261,87 @@ export function AccessManagerView({
                 ) : (
                   <>
                     <div>
+                      <label htmlFor="grant-officer-name" className="block text-xs font-medium text-slate-700 mb-1.5">
+                        Nama Petugas <span className="text-slate-400 font-normal">(opsional)</span>
+                      </label>
+                      <input
+                        id="grant-officer-name"
+                        type="text"
+                        maxLength={BLUEPRINT_LIMITS.OFFICER_NAME_MAX}
+                        value={officerNameInput}
+                        onChange={(e) => {
+                          setOfficerNameInput(e.target.value);
+                          setFormError(null);
+                        }}
+                        placeholder="contoh: Budi Santoso"
+                        className="w-full px-3 py-2 text-sm text-slate-900 border border-slate-300 rounded-md focus:border-blue-700"
+                      />
+                    </div>
+
+                    <div>
+                      <span className="block text-xs font-medium text-slate-700 mb-1.5">
+                        Unggah Foto Profil <span className="text-slate-400 font-normal">(opsional)</span>
+                      </span>
+                      <div className="flex items-center gap-3.5 p-3 bg-slate-50 border border-slate-200 rounded-md">
+                        <div className="w-14 h-14 rounded-full overflow-hidden border border-slate-300 bg-white flex items-center justify-center shrink-0">
+                          {avatarFormDraft ? (
+                            <img
+                              src={avatarFormDraft}
+                              alt="Pratinjau foto profil"
+                              className="w-full h-full object-cover"
+                            />
+                          ) : (
+                            <span className="text-lg font-bold text-[#0b3d7a] bg-blue-50 w-full h-full flex items-center justify-center">
+                              {(officerNameInput.trim() || editingSlot.slotLabel).charAt(0).toUpperCase()}
+                            </span>
+                          )}
+                        </div>
+                        <input
+                          ref={avatarFormInputRef}
+                          type="file"
+                          accept="image/*"
+                          onChange={(e) => void handleFormAvatarChange(e)}
+                          className="sr-only"
+                          aria-label="Pilih foto profil petugas"
+                        />
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <button
+                              type="button"
+                              disabled={avatarFormProcessing || isSaving}
+                              onClick={() => avatarFormInputRef.current?.click()}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold text-[#0b3d7a] bg-white border border-blue-200 rounded-md hover:bg-blue-50 disabled:opacity-60 cursor-pointer"
+                            >
+                              <Upload className="w-3.5 h-3.5" />
+                              {avatarFormProcessing
+                                ? 'Memproses...'
+                                : avatarFormDraft
+                                  ? 'Ganti Foto'
+                                  : 'Unggah Foto'}
+                            </button>
+                            {avatarFormDraft && (
+                              <button
+                                type="button"
+                                disabled={avatarFormProcessing || isSaving}
+                                onClick={() => {
+                                  setAvatarFormDraft('');
+                                  setFormError(null);
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium text-red-700 bg-white border border-red-200 rounded-md hover:bg-red-50 disabled:opacity-60 cursor-pointer"
+                              >
+                                <Trash2 className="w-3 h-3" />
+                                Hapus
+                              </button>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-500 leading-snug">
+                            Format JPG, PNG, atau WebP (otomatis dipotong persegi &amp; dikompresi).
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div>
                       <label htmlFor="grant-username" className="block text-xs font-medium text-slate-700 mb-1.5">
                         Username <span className="text-red-600">*</span>
                       </label>
@@ -1178,7 +1389,7 @@ export function AccessManagerView({
                             setPasswordInput(e.target.value);
                             setFormError(null);
                           }}
-                          placeholder="Min. 8 karakter (huruf + angka)"
+                          placeholder="Min. 10 karakter (huruf besar, kecil, angka)"
                           className="w-full pl-3 pr-9 py-2 text-sm font-mono text-slate-900 border border-slate-300 rounded-md focus:border-blue-700"
                         />
                         <button
@@ -1247,7 +1458,7 @@ export function AccessManagerView({
                   </button>
                   <button
                     type="submit"
-                    disabled={isSaving}
+                    disabled={isSaving || avatarFormProcessing}
                     className="px-4 py-2 text-sm font-semibold text-white bg-blue-700 rounded-md hover:bg-blue-800 disabled:opacity-60 cursor-pointer"
                   >
                     {isSaving ? 'Membuat Akun...' : editingExistingGrant ? 'Ganti & Simpan' : 'Buat & Simpan'}
@@ -1449,6 +1660,99 @@ export function AccessManagerView({
                   className="px-4 py-2 text-sm font-semibold text-white bg-[#0b3d7a] rounded-md hover:bg-[#1254a1] disabled:opacity-60 cursor-pointer"
                 >
                   {avatarSaving ? 'Menyimpan...' : 'Simpan Foto'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+      {/* Edit officer name modal (Admin only, without changing password) */}
+      {officerEditGrant && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="officer-edit-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 animate-bd-fade"
+          onClick={() => setOfficerEditGrant(null)}
+        >
+          <div
+            className="w-full max-w-sm bg-white border border-slate-200 rounded-lg overflow-hidden animate-bd-modal"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+              <div className="min-w-0">
+                <h3
+                  id="officer-edit-title"
+                  className="font-display text-base font-semibold text-slate-900 truncate"
+                >
+                  Nama Petugas — {officerEditGrant.slotLabel}
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5 truncate">
+                  Akun:{' '}
+                  <span className="font-mono">
+                    {officerEditGrant.username || officerEditGrant.email}
+                  </span>
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Tutup dialog"
+                onClick={() => setOfficerEditGrant(null)}
+                className="p-1.5 text-slate-500 hover:bg-slate-100 rounded-md cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={(e) => void handleSaveOfficerNameOnly(e)} className="p-6 space-y-4">
+              <div>
+                <label
+                  htmlFor="edit-officer-name-input"
+                  className="block text-xs font-medium text-slate-700 mb-1.5"
+                >
+                  Nama Lengkap Petugas
+                </label>
+                <input
+                  id="edit-officer-name-input"
+                  type="text"
+                  maxLength={BLUEPRINT_LIMITS.OFFICER_NAME_MAX}
+                  value={officerEditInput}
+                  onChange={(e) => {
+                    setOfficerEditInput(e.target.value);
+                    setOfficerEditError(null);
+                  }}
+                  placeholder="contoh: Budi Santoso"
+                  autoFocus
+                  className="w-full px-3 py-2 text-sm text-slate-900 border border-slate-300 rounded-md focus:border-blue-700"
+                />
+                <p className="text-[11px] text-slate-500 mt-1.5">
+                  Kosongkan lalu simpan jika ingin menghapus nama petugas.
+                </p>
+              </div>
+
+              {officerEditError && (
+                <p
+                  role="alert"
+                  className="text-xs text-red-700 bg-red-50 border border-red-200 rounded-md px-3 py-2"
+                >
+                  {officerEditError}
+                </p>
+              )}
+
+              <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  disabled={officerEditSaving}
+                  onClick={() => setOfficerEditGrant(null)}
+                  className="px-3.5 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 rounded-md hover:bg-slate-50 cursor-pointer"
+                >
+                  Batal
+                </button>
+                <button
+                  type="submit"
+                  disabled={officerEditSaving}
+                  className="px-4 py-2 text-sm font-semibold text-white bg-[#0b3d7a] rounded-md hover:bg-[#1254a1] disabled:opacity-60 cursor-pointer"
+                >
+                  {officerEditSaving ? 'Menyimpan...' : 'Simpan Nama'}
                 </button>
               </div>
             </form>

@@ -368,14 +368,16 @@ export function ReportsTable({
               Isi baris pertama untuk mulai mencatat Tinggi Muka Air dan Tinggi Limpasan/Loberan di setiap titik pantau.
             </p>
             <div className="flex flex-wrap items-center justify-center gap-3">
-              <button
-                type="button"
-                onClick={onNewReport}
-                className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-blue-700 rounded-md hover:bg-blue-800 cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                Isi Laporan Pertama
-              </button>
+              {permissions.canCreateReports && (
+                <button
+                  type="button"
+                  onClick={onNewReport}
+                  className="inline-flex items-center gap-2 px-4 py-2 text-sm font-semibold text-white bg-blue-700 rounded-md hover:bg-blue-800 cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  Isi Laporan Pertama
+                </button>
+              )}
               {permissions.canEditReports && (
                 <button
                   type="button"
@@ -644,7 +646,9 @@ export function ReportsTable({
             <span>
               {permissions.canEditReports
                 ? 'Klik nama Titik Pantau untuk mengubah atau menghapus baris'
-                : 'Akses Petugas: Anda hanya dapat mengisi laporan baru'}
+                : !permissions.canCreateReports
+                  ? 'Akses Pimpinan: Mode lihat, cetak & ekspor laporan'
+                  : 'Akses Petugas: Anda hanya dapat mengisi laporan baru'}
             </span>
           </div>
         )}

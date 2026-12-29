@@ -19,6 +19,7 @@ interface LocationsSummaryViewProps {
   reports: MonitoringReport[];
   stationPins: StationPin[];
   isAdmin: boolean;
+  canCreateReports?: boolean;
   onQuickLogLocation: (titikPantau: string) => void;
   onReplacePins: (pins: StationPinInput[]) => Promise<number>;
   onMergePins: (pins: StationPinInput[]) => Promise<{ added: number; updated: number }>;
@@ -40,6 +41,7 @@ export function LocationsSummaryView({
   reports,
   stationPins,
   isAdmin,
+  canCreateReports = true,
   onQuickLogLocation,
   onReplacePins,
   onMergePins,
@@ -139,6 +141,7 @@ export function LocationsSummaryView({
         reportSummaryByName={reportSummaryByName}
         selectedPinId={selectedPinId}
         isAdmin={isAdmin}
+        canCreateReports={canCreateReports}
         onSelectPin={setSelectedPinId}
         onQuickLogLocation={onQuickLogLocation}
         onOpenKmzModal={() => setIsKmzModalOpen(true)}
@@ -283,17 +286,19 @@ export function LocationsSummaryView({
                               Peta
                             </button>
                           )}
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              onQuickLogLocation(row.titikPantau);
-                            }}
-                            className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-800 cursor-pointer"
-                          >
-                            Isi Laporan
-                            <ArrowRight className="w-3.5 h-3.5" />
-                          </button>
+                          {canCreateReports && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onQuickLogLocation(row.titikPantau);
+                              }}
+                              className="inline-flex items-center gap-1 text-xs font-medium text-blue-700 hover:text-blue-800 cursor-pointer"
+                            >
+                              Isi Laporan
+                              <ArrowRight className="w-3.5 h-3.5" />
+                            </button>
+                          )}
                           {isAdmin && row.pinId && (
                             <button
                               type="button"

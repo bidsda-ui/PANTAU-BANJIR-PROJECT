@@ -30,6 +30,7 @@ interface StationsMapProps {
   reportSummaryByName: Map<string, StationReportSummary>;
   selectedPinId: string | null;
   isAdmin: boolean;
+  canCreateReports?: boolean;
   onSelectPin: (pinId: string | null) => void;
   onQuickLogLocation: (titikPantau: string) => void;
   onOpenKmzModal: () => void;
@@ -72,6 +73,7 @@ export function StationsMap({
   reportSummaryByName,
   selectedPinId,
   isAdmin,
+  canCreateReports = true,
   onSelectPin,
   onQuickLogLocation,
   onOpenKmzModal,
@@ -431,14 +433,16 @@ export function StationsMap({
                 <span className="text-[10px] font-mono text-slate-400">
                   {selectedPin.lat.toFixed(5)}, {selectedPin.lng.toFixed(5)}
                 </span>
-                <button
-                  type="button"
-                  onClick={() => onQuickLogLocation(selectedPin.name)}
-                  className="inline-flex items-center gap-1 text-[11px] font-semibold text-white bg-[#0b3d7a] hover:bg-[#1254a1] px-2.5 py-1.5 rounded-md cursor-pointer"
-                >
-                  Isi Laporan
-                  <ArrowRight className="w-3 h-3" />
-                </button>
+                {canCreateReports && (
+                  <button
+                    type="button"
+                    onClick={() => onQuickLogLocation(selectedPin.name)}
+                    className="inline-flex items-center gap-1 text-[11px] font-semibold text-white bg-[#0b3d7a] hover:bg-[#1254a1] px-2.5 py-1.5 rounded-md cursor-pointer"
+                  >
+                    Isi Laporan
+                    <ArrowRight className="w-3 h-3" />
+                  </button>
+                )}
               </div>
             </div>
           </div>

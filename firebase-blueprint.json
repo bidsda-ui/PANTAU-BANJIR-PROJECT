@@ -74,9 +74,14 @@
           "maxLength": 60,
           "description": "Nama tampilan slot sesuai Tabel Akses Aplikasi."
         },
+        "officerName": {
+          "type": "string",
+          "maxLength": 80,
+          "description": "Nama lengkap petugas atau operator UPT."
+        },
         "role": {
           "type": "string",
-          "enum": ["admin", "upt", "petugas"],
+          "enum": ["admin", "pimpinan", "upt", "petugas"],
           "description": "Tingkat peran pengguna."
         },
         "assignedStation": {

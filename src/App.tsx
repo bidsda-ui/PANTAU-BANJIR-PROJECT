@@ -63,6 +63,7 @@ import {
   seedSampleReports,
   toggleAccessGrantActive,
   updateAccessGrantAvatar,
+  updateAccessGrantOfficerName,
   updateAccessGrantStations,
   updateReport,
   updateReportDocumentationUrl,
@@ -114,6 +115,7 @@ interface ActiveSessionRole {
   inactive: boolean;
   role: UserRole | null;
   slotLabel: string;
+  officerName: string;
   username: string;
   assignedStation: string;
   assignedStations: string[];
@@ -140,6 +142,7 @@ function WorkspaceApp() {
     inactive: false,
     role: null,
     slotLabel: '',
+    officerName: '',
     username: '',
     assignedStation: '',
     assignedStations: [],
@@ -219,6 +222,7 @@ function WorkspaceApp() {
           inactive: false,
           role: null,
           slotLabel: '',
+          officerName: '',
           username: '',
           assignedStation: '',
           assignedStations: [],
@@ -251,6 +255,7 @@ function WorkspaceApp() {
         inactive: false,
         role: UserRole.ADMIN,
         slotLabel: 'ADMIN',
+        officerName: '',
         username: userEmail,
         assignedStation: '',
         assignedStations: [],
@@ -272,6 +277,7 @@ function WorkspaceApp() {
             inactive: false,
             role: null,
             slotLabel: '',
+            officerName: '',
             username: extractUsernameFromEmail(userEmail),
             assignedStation: '',
             assignedStations: [],
@@ -282,6 +288,7 @@ function WorkspaceApp() {
         }
         const data = snap.data() as Omit<AccessGrant, 'id'>;
         const resolvedUsername = data.username || extractUsernameFromEmail(userEmail);
+        const resolvedOfficerName = typeof data.officerName === 'string' ? data.officerName.trim() : '';
         const resolvedStations =
           Array.isArray(data.assignedStations) && data.assignedStations.length > 0
             ? data.assignedStations
@@ -299,6 +306,7 @@ function WorkspaceApp() {
             inactive: true,
             role: data.role,
             slotLabel: data.slotLabel,
+            officerName: resolvedOfficerName,
             username: resolvedUsername,
             assignedStation: resolvedStation,
             assignedStations: resolvedStations,
@@ -313,6 +321,7 @@ function WorkspaceApp() {
           inactive: false,
           role: data.role,
           slotLabel: data.slotLabel,
+          officerName: resolvedOfficerName,
           username: resolvedUsername,
           assignedStation: resolvedStation,
           assignedStations: resolvedStations,
@@ -336,8 +345,11 @@ function WorkspaceApp() {
 
     setReportsLoading(true);
     const path = 'reports';
-    const isAdminOrUpt = session.role === UserRole.ADMIN || session.role === UserRole.UPT;
-    const reportsQuery = isAdminOrUpt
+    const canViewAllReports =
+      session.role === UserRole.ADMIN ||
+      session.role === UserRole.PIMPINAN ||
+      session.role === UserRole.UPT;
+    const reportsQuery = canViewAllReports
       ? query(collection(db, path), limit(300))
       : query(collection(db, path), where('createdByUid', '==', uid), limit(150));
 
@@ -452,14 +464,16 @@ function WorkspaceApp() {
     setActiveTab('dashboard');
   }, [session.resolved, session.authorized]);
 
-  // Force non-admins out of admin-only tabs if permissions change
+  // Force non-authorized roles out of restricted tabs if permissions change
   useEffect(() => {
     if (activeTab === 'access' && !session.permissions.canGrantLogin) {
-      setActiveTab('input');
+      setActiveTab('dashboard');
     } else if (activeTab === 'driveSync' && session.role !== UserRole.ADMIN) {
-      setActiveTab('input');
+      setActiveTab('dashboard');
+    } else if (activeTab === 'input' && !session.permissions.canCreateReports) {
+      setActiveTab('dashboard');
     }
-  }, [activeTab, session.permissions.canGrantLogin, session.role]);
+  }, [activeTab, session.permissions.canGrantLogin, session.permissions.canCreateReports, session.role]);
 
   const knownLocations = useMemo(() => {
     const set = new Set<string>();
@@ -760,7 +774,9 @@ function WorkspaceApp() {
 
   const navItems: { id: WorkspaceTab; label: string; icon: typeof Table2; badge?: number }[] = [
     { id: 'dashboard', label: 'Dashboard', icon: BarChart3 },
-    { id: 'input', label: 'Isi Laporan', icon: ClipboardPlus },
+    ...(session.permissions.canCreateReports
+      ? [{ id: 'input' as const, label: 'Isi Laporan', icon: ClipboardPlus }]
+      : []),
     ...(isAdminRole
       ? [
           {
@@ -877,16 +893,26 @@ function WorkspaceApp() {
             <div className="text-[11px] font-semibold uppercase tracking-wider text-[#facc15] mb-1">
               Peran Akun Aktif
             </div>
-            <div className="text-xs font-bold text-white mb-1">
+            <div className="text-xs font-bold text-white mb-0.5">
               {session.slotLabel}
             </div>
+            {session.officerName && (
+              <div className="text-xs font-medium text-[#facc15] mb-1 truncate">
+                {session.officerName}
+              </div>
+            )}
             <div className="text-[11px] text-blue-100/90 leading-relaxed">
               {session.role ? ROLE_LABELS[session.role] : ''} ·{' '}
               {[
                 session.permissions.canGrantLogin ? 'Kelola login' : null,
                 session.permissions.canEditReports ? 'Ubah tabel' : null,
                 session.permissions.canCreateReports ? 'Isi tabel' : null,
-                session.permissions.canExportExcel ? 'Unduh Excel' : null,
+                session.role === UserRole.PIMPINAN ? 'Lihat laporan' : null,
+                session.permissions.canExportExcel
+                  ? session.role === UserRole.PIMPINAN
+                    ? 'Cetak & Ekspor'
+                    : 'Unduh Excel'
+                  : null,
               ]
                 .filter(Boolean)
                 .join(', ')}
@@ -921,10 +947,12 @@ function WorkspaceApp() {
             })()}
             <div className="min-w-0">
               <div className="text-xs font-bold text-white truncate">
-                {session.slotLabel}
+                {session.officerName || session.slotLabel}
               </div>
               <div className="text-[11px] font-mono text-blue-100/85 truncate">
-                {session.username || extractUsernameFromEmail(userEmail)}
+                {session.officerName
+                  ? `${session.slotLabel} · ${session.username || extractUsernameFromEmail(userEmail)}`
+                  : session.username || extractUsernameFromEmail(userEmail)}
               </div>
             </div>
           </div>
@@ -1065,30 +1093,32 @@ function WorkspaceApp() {
                     </button>
                   ) : (
                     <div className="px-3.5 py-2 text-[11px] text-slate-400 border-t border-slate-100 mt-1">
-                      Unduh Excel khusus Admin &amp; UPT
+                      Unduh Excel khusus Admin, Pimpinan &amp; UPT
                     </div>
                   )}
                 </div>
               )}
             </div>
 
-            <button
-              type="button"
-              onClick={() => setActiveTab(activeTab === 'input' ? 'table' : 'input')}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0b3d7a] rounded-md hover:bg-[#1254a1] whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {activeTab === 'input' ? (
-                <>
-                  <Table2 className="w-3.5 h-3.5" />
-                  {isPetugasView ? 'Riwayat Saya' : 'Lihat Tabel'}
-                </>
-              ) : (
-                <>
-                  <Plus className="w-3.5 h-3.5" />
-                  Isi Laporan
-                </>
-              )}
-            </button>
+            {session.permissions.canCreateReports && (
+              <button
+                type="button"
+                onClick={() => setActiveTab(activeTab === 'input' ? 'table' : 'input')}
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-[#0b3d7a] rounded-md hover:bg-[#1254a1] whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {activeTab === 'input' ? (
+                  <>
+                    <Table2 className="w-3.5 h-3.5" />
+                    {isPetugasView ? 'Riwayat Saya' : 'Lihat Tabel'}
+                  </>
+                ) : (
+                  <>
+                    <Plus className="w-3.5 h-3.5" />
+                    Isi Laporan
+                  </>
+                )}
+              </button>
+            )}
           </div>
         </header>
 
@@ -1100,11 +1130,13 @@ function WorkspaceApp() {
                   ? 'Tabel Akses Aplikasi'
                   : activeTab === 'driveSync'
                     ? 'Upload Foto ke Google Drive'
-                    : 'Tabel Laporan Pantau Banjir'}
+                    : activeTab === 'locations'
+                      ? 'Titik Pantau Banjir'
+                      : 'Tabel Laporan Pantau Banjir'}
               </h1>
               <p className="text-sm text-slate-600 mt-1">
                 {activeTab === 'access'
-                  ? 'Buat username & password login (tanpa email) untuk 4 UPT dan PETUGAS 1 sampai PETUGAS 57.'
+                  ? 'Buat username & password login (tanpa email) untuk PIMPINAN, 4 UPT, dan PETUGAS 1 sampai PETUGAS 57.'
                   : activeTab === 'driveSync'
                     ? 'Khusus Admin — kirim seluruh foto dokumentasi laporan ke folder Google Drive yang terhubung.'
                     : 'Dinas Sumber Daya Air, Bina Marga dan Bina Konstruksi Kabupaten Pasuruan.'}
@@ -1134,7 +1166,7 @@ function WorkspaceApp() {
             />
           )}
 
-          {activeTab === 'input' && (
+          {activeTab === 'input' && session.permissions.canCreateReports && (
             <ReportForm
               reports={reports}
               knownLocations={knownLocations}
@@ -1193,6 +1225,7 @@ function WorkspaceApp() {
               reports={reports}
               stationPins={stationPins}
               isAdmin={session.role === UserRole.ADMIN}
+              canCreateReports={session.permissions.canCreateReports}
               onQuickLogLocation={handleQuickLogLocation}
               onReplacePins={handleReplacePins}
               onMergePins={handleMergePins}
@@ -1213,6 +1246,8 @@ function WorkspaceApp() {
                 active: boolean,
                 prev?: AccessGrant | null,
                 assignedStations: string[] = [],
+                officerName?: string,
+                avatarThumb?: string,
               ) => {
                 if (!uid) return;
                 try {
@@ -1224,6 +1259,8 @@ function WorkspaceApp() {
                     active,
                     prev,
                     assignedStations,
+                    officerName,
+                    avatarThumb,
                   );
                   showToast(`Akun ${slot.slotLabel} (@${username}) berhasil dibuat.`);
                 } catch (err) {
@@ -1276,6 +1313,15 @@ function WorkspaceApp() {
                   saved
                     ? `Foto profil ${grant.slotLabel} berhasil diperbarui.`
                     : `Foto profil ${grant.slotLabel} berhasil dihapus.`,
+                );
+              }}
+              onUpdateOfficerName={async (grant: AccessGrant, nextOfficerName: string) => {
+                if (!uid) return;
+                const saved = await updateAccessGrantOfficerName(uid, grant, nextOfficerName);
+                showToast(
+                  saved
+                    ? `Nama petugas ${grant.slotLabel} disimpan: "${saved}".`
+                    : `Nama petugas ${grant.slotLabel} dikosongkan.`,
                 );
               }}
               onRevokeGrant={async (grantId: string) => {

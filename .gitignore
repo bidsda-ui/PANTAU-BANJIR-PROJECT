@@ -7,4 +7,5 @@ coverage/
 .env*
 !.env.example
 public/assets/aistudio/
-
+PANTAU_BANJIR_BACKUP_*.zip
+PANTAU_BANJIR_FULL_SOURCE_*.txt

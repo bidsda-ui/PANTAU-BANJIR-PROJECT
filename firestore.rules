@@ -83,6 +83,11 @@ service cloud.firestore {
         || (hasActiveGrant() && myGrant().role in ['admin', 'upt']);
     }
 
+    function canViewAllReports() {
+      return isBootstrappedAdmin()
+        || (hasActiveGrant() && myGrant().role in ['admin', 'pimpinan', 'upt']);
+    }
+
     function canEditReports() {
       return isBootstrappedAdmin()
         || (hasActiveGrant() && myGrant().canEditReports == true);
@@ -115,6 +120,12 @@ service cloud.firestore {
           && data.canGrantLogin == true
           && data.canEditReports == true
           && data.canCreateReports == true
+          && data.canExportExcel == true
+        ) || (
+          data.role == 'pimpinan'
+          && data.canGrantLogin == false
+          && data.canEditReports == false
+          && data.canCreateReports == false
           && data.canExportExcel == true
         ) || (
           data.role == 'upt'
@@ -152,6 +163,7 @@ service cloud.firestore {
           'username',
           'slotId',
           'slotLabel',
+          'officerName',
           'role',
           'assignedStation',
           'assignedStations',
@@ -172,11 +184,12 @@ service cloud.firestore {
         && (data.username == '' || data.username.matches('^[a-z0-9._\\-]+$'))
         && data.slotId is string && data.slotId.size() >= 1 && data.slotId.size() <= 40 && data.slotId.matches('^[a-z0-9_]+$')
         && data.slotLabel is string && data.slotLabel.size() >= 1 && data.slotLabel.size() <= 60
-        && data.role is string && data.role in ['admin', 'upt', 'petugas']
+        && (!('officerName' in data) || (data.officerName is string && data.officerName.size() <= 80))
+        && data.role is string && data.role in ['admin', 'pimpinan', 'upt', 'petugas']
         && (
           (data.role == 'admin' && !data.email.matches('^[a-z0-9._\\-]+@sda-internal\\.app$'))
           || (
-            data.role in ['upt', 'petugas']
+            data.role in ['pimpinan', 'upt', 'petugas']
             && data.email.matches('^[a-z0-9._\\-]+@sda-internal\\.app$')
             && data.username.size() >= 3
           )
@@ -382,6 +395,7 @@ service cloud.firestore {
           'username',
           'slotId',
           'slotLabel',
+          'officerName',
           'role',
           'assignedStation',
           'assignedStations',
@@ -406,9 +420,9 @@ service cloud.firestore {
     match /reports/{reportId} {
       allow get: if isVerifiedUser()
         && isValidId(reportId)
-        && (isAdminOrUpt() || (hasActiveGrant() && existing().createdByUid == request.auth.uid));
+        && (canViewAllReports() || (hasActiveGrant() && existing().createdByUid == request.auth.uid));
       allow list: if isVerifiedUser()
-        && (isAdminOrUpt() || (hasActiveGrant() && resource.data.createdByUid == request.auth.uid));
+        && (canViewAllReports() || (hasActiveGrant() && resource.data.createdByUid == request.auth.uid));
       allow create: if isVerifiedUser()
         && isValidId(reportId)
         && isValidReport(incoming())
