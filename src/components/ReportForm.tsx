@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type FormEvent, type KeyboardEvent } from 'react';
-import { ArrowRight, Camera, Check, Download, ExternalLink, FolderCog, Lock, Plus, RotateCcw, X } from 'lucide-react';
+import { AlertTriangle, ArrowRight, Camera, Check, Download, ExternalLink, FolderCog, Lock, Plus, RotateCcw, X } from 'lucide-react';
 import {
   BLUEPRINT_LIMITS,
   HARI_INDONESIA,
@@ -11,16 +11,19 @@ import {
 import {
   compressImageToThumbnail,
   downloadRenamedFile,
+  formatCommaDecimal,
   formatMeasurement,
   formatNumericDate,
   formatRetentionMinutes,
   getCurrentTimeHHMM,
   getHariFromIsoDate,
   getTodayIsoDate,
-  isDirectImageUrl,
   isSafeHttpUrl,
+  parseCommaDecimal,
   renameImageFile,
   type ReportValidationErrors,
+  sanitizeCommaDecimalInput,
+  toMeters,
   validateReportInput,
 } from '../lib/validation';
 
@@ -49,7 +52,7 @@ function buildInitialDraft(defaultLocation = ''): ReportDraftInput {
     tinggiMukaAir: 0,
     tinggiLimpasan: 0,
     waktuRetensiMenit: 0,
-    satuan: MeasurementUnit.CM,
+    satuan: MeasurementUnit.M,
     dokumentasiUrl: '',
     dokumentasiKeterangan: '',
   };
@@ -194,20 +197,32 @@ export function ReportForm({
 
   useEffect(() => {
     if (!prefillDraft) return;
+    const tmaMeters = toMeters(prefillDraft.tinggiMukaAir, prefillDraft.satuan);
+    const limpMeters = toMeters(prefillDraft.tinggiLimpasan, prefillDraft.satuan);
+    const basePrefill: ReportDraftInput = {
+      ...prefillDraft,
+      tinggiMukaAir: tmaMeters,
+      tinggiLimpasan: limpMeters,
+      satuan: MeasurementUnit.M,
+    };
     if (isAdmin) {
-      setDraft(prefillDraft);
+      setDraft(basePrefill);
     } else {
       const today = getTodayIsoDate();
       setDraft({
-        ...prefillDraft,
+        ...basePrefill,
         tanggal: today,
         hari: getHariFromIsoDate(today),
         pukul: getCurrentTimeHHMM(),
       });
     }
-    setTmaText(prefillDraft.tinggiMukaAir > 0 ? String(prefillDraft.tinggiMukaAir) : '');
-    setLimpasanText(prefillDraft.tinggiLimpasan > 0 ? String(prefillDraft.tinggiLimpasan) : '');
-    setRetensiText(prefillDraft.waktuRetensiMenit > 0 ? String(prefillDraft.waktuRetensiMenit) : '');
+    setTmaText(tmaMeters > 0 ? formatCommaDecimal(tmaMeters, 4) : '');
+    setLimpasanText(limpMeters > 0 ? formatCommaDecimal(limpMeters, 4) : '');
+    setRetensiText(
+      prefillDraft.waktuRetensiMenit > 0
+        ? formatCommaDecimal(prefillDraft.waktuRetensiMenit, 2)
+        : '',
+    );
     setErrors({});
   }, [prefillDraft, isAdmin]);
 
@@ -232,11 +247,9 @@ export function ReportForm({
   };
 
   const executeSubmit = async () => {
-    const parsedTma = tmaText.trim() === '' ? -1 : Number(tmaText.replace(',', '.'));
-    const parsedLimpasan =
-      limpasanText.trim() === '' ? 0 : Number(limpasanText.replace(',', '.'));
-    const parsedRetensi =
-      retensiText.trim() === '' ? 0 : Number(retensiText.replace(',', '.'));
+    const parsedTma = tmaText.trim() === '' ? -1 : parseCommaDecimal(tmaText);
+    const parsedLimpasan = limpasanText.trim() === '' ? 0 : parseCommaDecimal(limpasanText);
+    const parsedRetensi = retensiText.trim() === '' ? 0 : parseCommaDecimal(retensiText);
 
     const lockedToday = getTodayIsoDate();
     const resolvedThumbs = (
@@ -249,6 +262,7 @@ export function ReportForm({
 
     const candidate: ReportDraftInput = {
       ...draft,
+      satuan: MeasurementUnit.M,
       tanggal: isAdmin ? draft.tanggal : lockedToday,
       hari: isAdmin ? draft.hari : getHariFromIsoDate(lockedToday),
       pukul: isAdmin ? draft.pukul : getCurrentTimeHHMM(),
@@ -279,7 +293,7 @@ export function ReportForm({
         ...buildInitialDraft(keepLocation ? candidate.titikPantau : ''),
         tanggal: isAdmin ? candidate.tanggal : getTodayIsoDate(),
         hari: isAdmin ? candidate.hari : getHariFromIsoDate(getTodayIsoDate()),
-        satuan: candidate.satuan,
+        satuan: MeasurementUnit.M,
       });
       setTmaText('');
       setLimpasanText('');
@@ -302,12 +316,11 @@ export function ReportForm({
     }
   };
 
-  const previewTma = Number(tmaText.replace(',', '.'));
-  const previewLimpasan = limpasanText.trim() === '' ? 0 : Number(limpasanText.replace(',', '.'));
-  const previewRetensi = retensiText.trim() === '' ? 0 : Number(retensiText.replace(',', '.'));
+  const previewTma = parseCommaDecimal(tmaText);
+  const previewLimpasan = limpasanText.trim() === '' ? 0 : parseCommaDecimal(limpasanText);
+  const previewRetensi = retensiText.trim() === '' ? 0 : parseCommaDecimal(retensiText);
   const recentReports = reports.slice(0, 6);
   const nextNo = reports.length + 1;
-  const showImagePreview = isSafeHttpUrl(draft.dokumentasiUrl) && isDirectImageUrl(draft.dokumentasiUrl);
 
   return (
     <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
@@ -508,62 +521,52 @@ export function ReportForm({
             )}
           </div>
 
-          {/* Row 3: Tinggi Muka Air, Limpasan, Satuan */}
+          {/* Row 3: Tinggi Muka Air, Limpasan, Retensi (Meter only, comma decimal) */}
           <div className="pt-5 border-t border-slate-100 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-semibold text-slate-900">
-                Hasil Pengukuran Ketinggian Air
-              </span>
-              <div className="inline-flex items-center gap-1 p-0.5 bg-slate-100 rounded-md">
-                {[MeasurementUnit.CM, MeasurementUnit.M].map((u) => (
-                  <button
-                    key={u}
-                    type="button"
-                    onClick={() => setDraft((prev) => ({ ...prev, satuan: u }))}
-                    className={`px-3 py-1 text-xs font-mono font-medium rounded transition-colors cursor-pointer ${
-                      draft.satuan === u
-                        ? 'bg-white text-slate-900 shadow-sm'
-                        : 'text-slate-600 hover:text-slate-900'
-                    }`}
-                  >
-                    {u}
-                  </button>
-                ))}
+              <div>
+                <span className="text-xs font-semibold text-slate-900">
+                  Hasil Pengukuran Ketinggian Air
+                </span>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  Satuan meter (m). Gunakan tanda koma (<span className="font-mono font-semibold text-slate-700">,</span>) untuk nilai desimal, contoh: <span className="font-mono text-slate-700">1,45</span>.
+                </p>
               </div>
+              <span className="inline-flex items-center px-2.5 py-1 text-xs font-mono font-semibold text-[#0b3d7a] bg-slate-100 border border-slate-200 rounded-md">
+                m (meter)
+              </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <div className="flex items-center justify-between mb-1.5">
+                <div className="flex items-center justify-between min-h-[22px] mb-1.5">
                   <label htmlFor="rpt-tma" className="text-xs font-medium text-slate-700">
                     TINGGI MUKA AIR <span className="text-red-600">*</span>
                   </label>
                   {tmaText.trim() !== '' && Number.isFinite(previewTma) && previewTma >= 0 && (
                     <span className="text-[11px] font-mono tabular-nums text-slate-500">
-                      {formatMeasurement(previewTma, draft.satuan)}
+                      {formatMeasurement(previewTma, MeasurementUnit.M)}
                     </span>
                   )}
                 </div>
                 <div className="relative">
                   <input
                     id="rpt-tma"
-                    type="number"
-                    min={0}
-                    max={BLUEPRINT_LIMITS.MEASUREMENT_MAX}
-                    step="any"
+                    type="text"
                     inputMode="decimal"
+                    autoComplete="off"
                     value={tmaText}
                     onChange={(e) => {
-                      setTmaText(e.target.value);
+                      setTmaText(sanitizeCommaDecimalInput(e.target.value));
                       if (errors.tinggiMukaAir) setErrors((p) => ({ ...p, tinggiMukaAir: undefined }));
                     }}
-                    placeholder="0"
-                    className={`w-full pl-3 pr-12 py-2.5 text-sm font-mono tabular-nums text-slate-900 bg-white border rounded-md transition-colors ${
+                    placeholder="0 (contoh: 1,45)"
+                    className={`w-full pl-3 pr-10 py-2.5 text-sm font-mono tabular-nums text-slate-900 bg-white border rounded-md transition-colors ${
                       errors.tinggiMukaAir ? 'border-red-400 bg-red-50/30' : 'border-slate-300 focus:border-blue-700'
                     }`}
                   />
                   <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-mono text-slate-500 pointer-events-none">
-                    {draft.satuan}
+                    m
                   </span>
                 </div>
                 {errors.tinggiMukaAir && (
@@ -572,12 +575,16 @@ export function ReportForm({
               </div>
 
               <div>
-                <div className="flex items-center justify-between mb-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-1.5 min-h-[22px] mb-1.5">
                   <label htmlFor="rpt-limpasan" className="text-xs font-medium text-slate-700">
                     TINGGI LIMPASAN / LOBERAN
                   </label>
                   {Number.isFinite(previewLimpasan) && previewLimpasan > 0 && (
-                    <span className="text-[11px] font-medium text-amber-700">
+                    <span
+                      role="status"
+                      className="inline-flex items-center gap-1 px-2 py-0.5 text-[11px] font-bold leading-tight text-red-700 bg-red-50 border-2 border-red-600 rounded shadow-xs whitespace-nowrap shrink-0"
+                    >
+                      <AlertTriangle className="w-3 h-3 text-red-600 shrink-0" />
                       Ada limpasan
                     </span>
                   )}
@@ -585,23 +592,25 @@ export function ReportForm({
                 <div className="relative">
                   <input
                     id="rpt-limpasan"
-                    type="number"
-                    min={0}
-                    max={BLUEPRINT_LIMITS.MEASUREMENT_MAX}
-                    step="any"
+                    type="text"
                     inputMode="decimal"
+                    autoComplete="off"
                     value={limpasanText}
                     onChange={(e) => {
-                      setLimpasanText(e.target.value);
+                      setLimpasanText(sanitizeCommaDecimalInput(e.target.value));
                       if (errors.tinggiLimpasan) setErrors((p) => ({ ...p, tinggiLimpasan: undefined }));
                     }}
-                    placeholder="0 (jika tidak melimpas)"
-                    className={`w-full pl-3 pr-12 py-2.5 text-sm font-mono tabular-nums text-slate-900 bg-white border rounded-md transition-colors ${
-                      errors.tinggiLimpasan ? 'border-red-400 bg-red-50/30' : 'border-slate-300 focus:border-blue-700'
+                    placeholder="0 (contoh: 0,15)"
+                    className={`w-full pl-3 pr-10 py-2.5 text-sm font-mono tabular-nums text-slate-900 bg-white border rounded-md transition-colors ${
+                      errors.tinggiLimpasan
+                        ? 'border-red-400 bg-red-50/30'
+                        : Number.isFinite(previewLimpasan) && previewLimpasan > 0
+                          ? 'border-2 border-red-600 bg-red-50/40 focus:border-red-700'
+                          : 'border-slate-300 focus:border-blue-700'
                     }`}
                   />
                   <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-mono text-slate-500 pointer-events-none">
-                    {draft.satuan}
+                    m
                   </span>
                 </div>
                 {errors.tinggiLimpasan && (
@@ -610,7 +619,7 @@ export function ReportForm({
               </div>
 
               <div>
-                <div className="flex items-center justify-between mb-1.5">
+                <div className="flex items-center justify-between min-h-[22px] mb-1.5">
                   <label htmlFor="rpt-retensi" className="text-xs font-medium text-slate-700">
                     WAKTU RETENSI GENANGAN
                   </label>
@@ -623,14 +632,12 @@ export function ReportForm({
                 <div className="relative">
                   <input
                     id="rpt-retensi"
-                    type="number"
-                    min={0}
-                    max={BLUEPRINT_LIMITS.MEASUREMENT_MAX}
-                    step="any"
+                    type="text"
                     inputMode="decimal"
+                    autoComplete="off"
                     value={retensiText}
                     onChange={(e) => {
-                      setRetensiText(e.target.value);
+                      setRetensiText(sanitizeCommaDecimalInput(e.target.value));
                       if (errors.waktuRetensiMenit) {
                         setErrors((p) => ({ ...p, waktuRetensiMenit: undefined }));
                       }
@@ -791,40 +798,6 @@ export function ReportForm({
             </div>
 
             <div>
-              <label htmlFor="rpt-dok-url" className="block text-xs font-medium text-slate-700 mb-1.5">
-                Tautan Foto Dokumentasi (opsional)
-              </label>
-              <input
-                id="rpt-dok-url"
-                type="url"
-                maxLength={BLUEPRINT_LIMITS.DOK_URL_MAX}
-                value={draft.dokumentasiUrl}
-                onChange={(e) => {
-                  setDraft((prev) => ({ ...prev, dokumentasiUrl: e.target.value }));
-                  if (errors.dokumentasiUrl) setErrors((p) => ({ ...p, dokumentasiUrl: undefined }));
-                }}
-                placeholder="https://drive.google.com/... atau tautan gambar (.jpg / .png)"
-                className={`w-full px-3 py-2 text-sm text-slate-900 bg-white border rounded-md transition-colors ${
-                  errors.dokumentasiUrl ? 'border-red-400 bg-red-50/30' : 'border-slate-300 focus:border-blue-700'
-                }`}
-              />
-              {errors.dokumentasiUrl && (
-                <p className="text-xs text-red-600 mt-1">{errors.dokumentasiUrl}</p>
-              )}
-              {showImagePreview && (
-                <div className="mt-2.5 inline-flex items-center gap-3 p-2 border border-slate-200 rounded-md bg-slate-50">
-                  <img
-                    src={draft.dokumentasiUrl}
-                    alt="Pratinjau foto dokumentasi"
-                    referrerPolicy="no-referrer"
-                    className="w-16 h-12 object-cover rounded border border-slate-200"
-                  />
-                  <span className="text-xs text-slate-600">Pratinjau foto terdeteksi</span>
-                </div>
-              )}
-            </div>
-
-            <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label htmlFor="rpt-dok-ket" className="text-xs font-medium text-slate-700">
                   Keterangan Dokumentasi / Kondisi Lapangan (opsional)
@@ -912,7 +885,7 @@ export function ReportForm({
               <dt className="text-slate-500">Tinggi Muka Air</dt>
               <dd className="font-mono tabular-nums font-medium text-slate-900">
                 {tmaText.trim() !== '' && Number.isFinite(previewTma)
-                  ? formatMeasurement(previewTma, draft.satuan)
+                  ? formatMeasurement(previewTma, MeasurementUnit.M)
                   : '—'}
               </dd>
             </div>
@@ -924,8 +897,8 @@ export function ReportForm({
                 }`}
               >
                 {Number.isFinite(previewLimpasan)
-                  ? formatMeasurement(previewLimpasan, draft.satuan)
-                  : '0 ' + draft.satuan}
+                  ? formatMeasurement(previewLimpasan, MeasurementUnit.M)
+                  : '0 m'}
               </dd>
             </div>
             <div className="flex justify-between gap-3 py-1">

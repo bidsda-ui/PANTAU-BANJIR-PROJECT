@@ -9,9 +9,13 @@ import {
   type ReportDraftInput,
 } from '../types';
 import {
+  formatCommaDecimal,
   formatNumericDate,
   getHariFromIsoDate,
+  parseCommaDecimal,
   type ReportValidationErrors,
+  sanitizeCommaDecimalInput,
+  toMeters,
   validateReportInput,
 } from '../lib/validation';
 
@@ -50,21 +54,24 @@ export function ReportDetailDrawer({
       setConfirmDelete(false);
       return;
     }
+    const tmaMeters = toMeters(report.tinggiMukaAir, report.satuan);
+    const limpMeters = toMeters(report.tinggiLimpasan, report.satuan);
+    const retensiVal = report.waktuRetensiMenit ?? 0;
     setDraft({
       tanggal: report.tanggal,
       hari: report.hari,
       pukul: report.pukul,
       titikPantau: report.titikPantau,
-      tinggiMukaAir: report.tinggiMukaAir,
-      tinggiLimpasan: report.tinggiLimpasan,
-      waktuRetensiMenit: report.waktuRetensiMenit ?? 0,
-      satuan: report.satuan,
+      tinggiMukaAir: tmaMeters,
+      tinggiLimpasan: limpMeters,
+      waktuRetensiMenit: retensiVal,
+      satuan: MeasurementUnit.M,
       dokumentasiUrl: report.dokumentasiUrl,
       dokumentasiKeterangan: report.dokumentasiKeterangan,
     });
-    setTmaText(String(report.tinggiMukaAir));
-    setLimpasanText(String(report.tinggiLimpasan));
-    setRetensiText(String(report.waktuRetensiMenit ?? 0));
+    setTmaText(formatCommaDecimal(tmaMeters, 4));
+    setLimpasanText(formatCommaDecimal(limpMeters, 4));
+    setRetensiText(formatCommaDecimal(retensiVal, 2));
     setErrors({});
     setConfirmDelete(false);
   }, [report]);
@@ -73,13 +80,12 @@ export function ReportDetailDrawer({
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    const parsedTma = tmaText.trim() === '' ? -1 : Number(tmaText.replace(',', '.'));
-    const parsedLimpasan =
-      limpasanText.trim() === '' ? 0 : Number(limpasanText.replace(',', '.'));
-    const parsedRetensi =
-      retensiText.trim() === '' ? 0 : Number(retensiText.replace(',', '.'));
+    const parsedTma = tmaText.trim() === '' ? -1 : parseCommaDecimal(tmaText);
+    const parsedLimpasan = limpasanText.trim() === '' ? 0 : parseCommaDecimal(limpasanText);
+    const parsedRetensi = retensiText.trim() === '' ? 0 : parseCommaDecimal(retensiText);
     const candidate: ReportDraftInput = {
       ...draft,
+      satuan: MeasurementUnit.M,
       tinggiMukaAir: Number.isFinite(parsedTma) ? parsedTma : -1,
       tinggiLimpasan: Number.isFinite(parsedLimpasan) ? parsedLimpasan : -1,
       waktuRetensiMenit: Number.isFinite(parsedRetensi) ? parsedRetensi : -1,
@@ -138,9 +144,10 @@ export function ReportDetailDrawer({
               onClick={() => {
                 onDuplicate({
                   ...draft,
-                  tinggiMukaAir: Number(tmaText.replace(',', '.')) || 0,
-                  tinggiLimpasan: Number(limpasanText.replace(',', '.')) || 0,
-                  waktuRetensiMenit: Number(retensiText.replace(',', '.')) || 0,
+                  satuan: MeasurementUnit.M,
+                  tinggiMukaAir: parseCommaDecimal(tmaText) || 0,
+                  tinggiLimpasan: parseCommaDecimal(limpasanText) || 0,
+                  waktuRetensiMenit: parseCommaDecimal(retensiText) || 0,
                 });
                 onClose();
               }}
@@ -218,18 +225,12 @@ export function ReportDetailDrawer({
               </div>
 
               <div>
-                <label htmlFor="dr-satuan" className="block text-xs font-medium text-slate-700 mb-1.5">
+                <span className="block text-xs font-medium text-slate-700 mb-1.5">
                   Satuan
-                </label>
-                <select
-                  id="dr-satuan"
-                  value={draft.satuan}
-                  onChange={(e) => setDraft({ ...draft, satuan: e.target.value as MeasurementUnit })}
-                  className="w-full px-3 py-2 text-sm font-mono text-slate-900 border border-slate-300 rounded-md focus:border-blue-700"
-                >
-                  <option value={MeasurementUnit.CM}>cm (Sentimeter)</option>
-                  <option value={MeasurementUnit.M}>m (Meter)</option>
-                </select>
+                </span>
+                <div className="w-full px-3 py-2 text-sm font-mono text-slate-600 bg-slate-100 border border-slate-200 rounded-md">
+                  m (Meter)
+                </div>
               </div>
             </div>
 
@@ -292,42 +293,49 @@ export function ReportDetailDrawer({
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label htmlFor="dr-tma" className="block text-xs font-medium text-slate-700 mb-1.5">
-                  TINGGI MUKA AIR ({draft.satuan})
-                </label>
-                <input
-                  id="dr-tma"
-                  type="number"
-                  min={0}
-                  step="any"
-                  value={tmaText}
-                  onChange={(e) => setTmaText(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums text-slate-900 border border-slate-300 rounded-md focus:border-blue-700"
-                />
-                {errors.tinggiMukaAir && (
-                  <p className="text-xs text-red-600 mt-1">{errors.tinggiMukaAir}</p>
-                )}
-              </div>
+            <div className="space-y-2">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                <div>
+                  <label htmlFor="dr-tma" className="block text-xs font-medium text-slate-700 mb-1.5">
+                    TINGGI MUKA AIR (m)
+                  </label>
+                  <input
+                    id="dr-tma"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={tmaText}
+                    onChange={(e) => setTmaText(sanitizeCommaDecimalInput(e.target.value))}
+                    placeholder="0 (contoh: 1,45)"
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums text-slate-900 border border-slate-300 rounded-md focus:border-blue-700"
+                  />
+                  {errors.tinggiMukaAir && (
+                    <p className="text-xs text-red-600 mt-1">{errors.tinggiMukaAir}</p>
+                  )}
+                </div>
 
-              <div>
-                <label htmlFor="dr-limp" className="block text-xs font-medium text-slate-700 mb-1.5">
-                  LIMPASAN / LOBERAN ({draft.satuan})
-                </label>
-                <input
-                  id="dr-limp"
-                  type="number"
-                  min={0}
-                  step="any"
-                  value={limpasanText}
-                  onChange={(e) => setLimpasanText(e.target.value)}
-                  className="w-full px-3 py-2 text-sm font-mono tabular-nums text-slate-900 border border-slate-300 rounded-md focus:border-blue-700"
-                />
-                {errors.tinggiLimpasan && (
-                  <p className="text-xs text-red-600 mt-1">{errors.tinggiLimpasan}</p>
-                )}
+                <div>
+                  <label htmlFor="dr-limp" className="block text-xs font-medium text-slate-700 mb-1.5">
+                    LIMPASAN / LOBERAN (m)
+                  </label>
+                  <input
+                    id="dr-limp"
+                    type="text"
+                    inputMode="decimal"
+                    autoComplete="off"
+                    value={limpasanText}
+                    onChange={(e) => setLimpasanText(sanitizeCommaDecimalInput(e.target.value))}
+                    placeholder="0 (contoh: 0,15)"
+                    className="w-full px-3 py-2 text-sm font-mono tabular-nums text-slate-900 border border-slate-300 rounded-md focus:border-blue-700"
+                  />
+                  {errors.tinggiLimpasan && (
+                    <p className="text-xs text-red-600 mt-1">{errors.tinggiLimpasan}</p>
+                  )}
+                </div>
               </div>
+              <p className="text-[11px] text-slate-500">
+                Satuan meter (m). Gunakan tanda koma (<span className="font-mono font-semibold text-slate-700">,</span>) untuk nilai desimal.
+              </p>
             </div>
 
             <div>
@@ -337,12 +345,11 @@ export function ReportDetailDrawer({
               <div className="relative">
                 <input
                   id="dr-retensi"
-                  type="number"
-                  min={0}
-                  max={BLUEPRINT_LIMITS.MEASUREMENT_MAX}
-                  step="any"
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
                   value={retensiText}
-                  onChange={(e) => setRetensiText(e.target.value)}
+                  onChange={(e) => setRetensiText(sanitizeCommaDecimalInput(e.target.value))}
                   className="w-full pl-3 pr-14 py-2 text-sm font-mono tabular-nums text-slate-900 border border-slate-300 rounded-md focus:border-blue-700"
                 />
                 <span className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-mono text-slate-500 pointer-events-none">

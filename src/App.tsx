@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { onAuthStateChanged, type User } from 'firebase/auth';
+import { BrandLogos } from './components/BrandLogos';
 import {
   collection,
   doc,
@@ -731,7 +732,7 @@ function WorkspaceApp() {
       tinggiMukaAir: 0,
       tinggiLimpasan: 0,
       waktuRetensiMenit: 0,
-      satuan: MeasurementUnit.CM,
+      satuan: MeasurementUnit.M,
       dokumentasiUrl: '',
       dokumentasiKeterangan: '',
     });
@@ -860,13 +861,16 @@ function WorkspaceApp() {
 
   const sidebarContent = (
     <div className="flex flex-col h-full bg-[#0b3d7a] border-r-2 border-[#eab308] text-white">
-      <div className="h-16 px-4 bg-[#082f5e] border-b-2 border-[#eab308] flex items-center justify-between gap-2 shrink-0">
-        <div className="min-w-0">
-          <div className="font-display text-sm font-bold tracking-wide text-white leading-tight truncate">
-            PANTAU BANJIR
-          </div>
-          <div className="text-[10px] font-medium text-[#facc15] tracking-wide truncate">
-            Dinas SDA, BM & BK Kab. Pasuruan
+      <div className="h-16 px-3.5 bg-[#082f5e] border-b-2 border-[#eab308] flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <BrandLogos size="xs" variant="dark" />
+          <div className="min-w-0">
+            <div className="font-display text-sm font-bold tracking-wide text-white leading-tight truncate">
+              PANTAU BANJIR
+            </div>
+            <div className="text-[10px] font-medium text-[#facc15] tracking-wide truncate">
+              Dinas SDA, BM & BK Kab. Pasuruan
+            </div>
           </div>
         </div>
         <button

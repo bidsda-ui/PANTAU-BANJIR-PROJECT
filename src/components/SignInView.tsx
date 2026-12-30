@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { ArrowRight, Camera, Eye, EyeOff, FileSpreadsheet, User, Waves } from 'lucide-react';
+import { BrandLogos } from './BrandLogos';
 import { LiveClockWeatherPanel } from './LiveClockWeatherPanel';
 import { ProbolinggoTidePanel } from './ProbolinggoTidePanel';
 
@@ -84,9 +85,7 @@ export function SignInView({
             href="#beranda"
             className="flex items-center gap-3 min-w-0 shrink-0"
           >
-            <div className="w-8 h-8 rounded bg-[#facc15] flex items-center justify-center shrink-0">
-              <Waves className="w-4.5 h-4.5 text-[#0b3d7a]" />
-            </div>
+            <BrandLogos size="sm" variant="dark" />
             <div className="min-w-0">
               <div className="font-display text-sm font-bold tracking-wide text-white leading-tight truncate">
                 PANTAU BANJIR
@@ -233,7 +232,7 @@ export function SignInView({
                 </h2>
               </div>
               <p className="text-sm text-slate-600 leading-relaxed">
-                Catat Tinggi Muka Air dan Tinggi Limpasan/Loberan dalam satuan cm atau m dengan ringkasan nilai tertinggi otomatis per titik pantau.
+                Catat Tinggi Muka Air dan Tinggi Limpasan/Loberan dalam satuan meter (m) dengan ringkasan nilai tertinggi otomatis per titik pantau.
               </p>
             </div>
             <div>

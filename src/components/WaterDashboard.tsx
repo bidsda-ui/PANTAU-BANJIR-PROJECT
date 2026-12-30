@@ -32,6 +32,7 @@ import {
 } from '../types';
 import {
   type FloodStatusLevel,
+  formatCommaDecimal,
   formatMeasurement,
   formatNumericDate,
   formatRetentionMinutes,
@@ -44,6 +45,7 @@ import {
   isSafeHttpUrl,
   normalizeToCm,
 } from '../lib/validation';
+import { BrandLogos } from './BrandLogos';
 import { LiveClockWeatherPanel } from './LiveClockWeatherPanel';
 import { ProbolinggoTidePanel } from './ProbolinggoTidePanel';
 
@@ -108,34 +110,6 @@ function getCutoffIso(days: number): string {
   return `${y}-${m}-${day}`;
 }
 
-function PuEmblem({ className = 'w-11 h-11' }: { className?: string }) {
-  return (
-    <div
-      aria-hidden="true"
-      className={`${className} rounded-md bg-[#facc15] border border-[#eab308] flex items-center justify-center shrink-0`}
-    >
-      <svg viewBox="0 0 36 36" className="w-7 h-7" fill="none">
-        <path d="M5 10L18 4L31 10V15H5V10Z" fill="#0b3d7a" />
-        <rect x="8" y="16" width="4" height="5" rx="0.8" fill="#0b3d7a" />
-        <rect x="16" y="16" width="4" height="5" rx="0.8" fill="#0b3d7a" />
-        <rect x="24" y="16" width="4" height="5" rx="0.8" fill="#0b3d7a" />
-        <path
-          d="M4 25C7 22.5 10 22.5 13 25C16 27.5 20 27.5 23 25C26 22.5 29 22.5 32 25"
-          stroke="#0b3d7a"
-          strokeWidth="2.4"
-          strokeLinecap="round"
-        />
-        <path
-          d="M4 30C7 27.8 10 27.8 13 30C16 32.2 20 32.2 23 30C26 27.8 29 27.8 32 30"
-          stroke="#1254a1"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-        />
-      </svg>
-    </div>
-  );
-}
-
 export function WaterDashboard({
   reports,
   isLoading,
@@ -155,7 +129,7 @@ export function WaterDashboard({
   const [customEndDate, setCustomEndDate] = useState<string>(() => getTodayIsoDate());
   const [selectedLocation, setSelectedLocation] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<StatusFilter>('all');
-  const [displayUnit, setDisplayUnit] = useState<MeasurementUnit>(MeasurementUnit.CM);
+  const displayUnit = MeasurementUnit.M;
   const [chartView, setChartView] = useState<ChartView>('trend');
   const [isSeeding, setIsSeeding] = useState(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
@@ -509,9 +483,9 @@ export function WaterDashboard({
     selectedLocation !== 'all' || timeRange !== 'all' || statusFilter !== 'all';
 
   const heroBanner = (
-    <div className="bg-[#0b3d7a] border border-[#082d5a] rounded-lg overflow-hidden">
-      <div className="h-1 bg-[#eab308]" aria-hidden="true" />
-      <div className="relative px-5 sm:px-6 py-5 overflow-hidden">
+    <div className="bg-[#0b3d7a] border border-[#082d5a] rounded-xl overflow-hidden shadow-xs">
+      <div className="h-1.5 bg-[#eab308]" aria-hidden="true" />
+      <div className="relative px-5 sm:px-8 lg:px-10 py-6 sm:py-8 lg:py-10 min-h-[136px] sm:min-h-[172px] lg:min-h-[192px] flex items-center overflow-hidden">
         <svg
           aria-hidden="true"
           viewBox="0 0 1200 180"
@@ -530,16 +504,16 @@ export function WaterDashboard({
           />
         </svg>
 
-        <div className="relative flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-          <div className="flex items-start gap-3.5 min-w-0">
-            <PuEmblem className="w-11 h-11 mt-0.5 hidden sm:flex" />
+        <div className="relative w-full flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-center gap-4 sm:gap-6 lg:gap-7 min-w-0">
+            <BrandLogos size="lg" variant="dark" />
             <div className="min-w-0">
-              <p className="text-[11px] font-semibold tracking-wider text-[#facc15] uppercase mb-1">
+              <p className="text-[11px] sm:text-xs lg:text-sm font-bold tracking-[0.14em] text-[#facc15] uppercase mb-1.5 sm:mb-2">
                 {isPetugasView || !permissions.canCreateReports
                   ? `SISTEM PEMANTAUAN BANJIR · ${slotLabel}`
                   : 'SISTEM PEMANTAUAN BANJIR'}
               </p>
-              <h1 className="font-display text-lg sm:text-xl lg:text-[21px] font-bold text-white tracking-tight leading-snug">
+              <h1 className="font-display text-lg sm:text-2xl lg:text-3xl xl:text-[32px] font-bold text-white tracking-tight leading-tight">
                 {OFFICIAL_TITLE}
               </h1>
             </div>
@@ -861,22 +835,9 @@ export function WaterDashboard({
           </select>
         </div>
 
-        <div className="inline-flex items-center gap-0.5 p-0.5 bg-slate-100 rounded-md">
-          {[MeasurementUnit.CM, MeasurementUnit.M].map((u) => (
-            <button
-              key={u}
-              type="button"
-              onClick={() => setDisplayUnit(u)}
-              className={`px-2.5 py-1 text-xs font-mono font-medium rounded transition-colors cursor-pointer ${
-                displayUnit === u
-                  ? 'bg-white text-[#0b3d7a] shadow-xs font-semibold'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              {u}
-            </button>
-          ))}
-        </div>
+        <span className="inline-flex items-center px-2.5 py-1 text-xs font-mono font-semibold text-[#0b3d7a] bg-slate-100 border border-slate-200 rounded-md">
+          Satuan: m
+        </span>
       </div>
 
       {/* Dedicated Flood Events Timeline Chart (Always visible on dashboard) */}
@@ -949,7 +910,7 @@ export function WaterDashboard({
                         </div>
                         <div className="text-[11px] text-slate-500 pt-0.5 border-t border-slate-100">
                           Total {row.totalKejadian} kejadian dari {row.totalReports} laporan
-                          {row.maxLimpasan > 0 ? ` · Puncak limpasan ${row.maxLimpasan} ${displayUnit}` : ''}
+                          {row.maxLimpasan > 0 ? ` · Puncak limpasan ${formatCommaDecimal(row.maxLimpasan)} m` : ''}
                         </div>
                       </div>
                     );
@@ -1037,7 +998,7 @@ export function WaterDashboard({
                 </h2>
                 <p className="text-xs text-slate-500 mt-0.5">
                   {chartView === 'trend'
-                    ? `Satuan dalam ${displayUnit} · Garis putus-putus menandakan rata-rata (${avgLineValue} ${displayUnit}).`
+                    ? `Satuan dalam meter (m) · Garis putus-putus menandakan rata-rata (${formatCommaDecimal(avgLineValue)} m).`
                     : chartView === 'stations'
                       ? 'Klik salah satu batang lokasi untuk memfilter seluruh dashboard ke pos tersebut.'
                       : 'Jumlah laporan normal dibandingkan kejadian limpasan per tanggal.'}
@@ -1092,8 +1053,8 @@ export function WaterDashboard({
                       tick={{ fontSize: 11, fill: '#64748b' }}
                       axisLine={false}
                       tickLine={false}
-                      unit={` ${displayUnit}`}
-                      width={60}
+                      tickFormatter={(v: number) => `${formatCommaDecimal(v)} m`}
+                      width={64}
                     />
                     <Tooltip
                       content={({ active, payload }) => {
@@ -1107,10 +1068,10 @@ export function WaterDashboard({
                             </div>
                             <div className="pt-1 border-t border-slate-100 space-y-0.5 font-mono tabular-nums">
                               <div className="text-[#1254a1] font-medium">
-                                TMA: {row.tma} {displayUnit}
+                                TMA: {formatCommaDecimal(row.tma)} m
                               </div>
                               <div className={row.limpasan > 0 ? 'text-amber-700 font-medium' : 'text-slate-600'}>
-                                Limpasan: {row.limpasan} {displayUnit}
+                                Limpasan: {formatCommaDecimal(row.limpasan)} m
                               </div>
                             </div>
                             <div className="text-[11px] text-slate-500">
@@ -1160,8 +1121,8 @@ export function WaterDashboard({
                       tick={{ fontSize: 11, fill: '#64748b' }}
                       axisLine={false}
                       tickLine={false}
-                      unit={` ${displayUnit}`}
-                      width={60}
+                      tickFormatter={(v: number) => `${formatCommaDecimal(v)} m`}
+                      width={64}
                     />
                     <Tooltip
                       content={({ active, payload }) => {
@@ -1172,8 +1133,8 @@ export function WaterDashboard({
                             <div className="font-semibold text-[#0b3d7a]">{row.titikPantau}</div>
                             <div className="text-slate-500">{row.count} pengamatan</div>
                             <div className="font-mono tabular-nums pt-1 border-t border-slate-100 space-y-0.5">
-                              <div className="text-[#1254a1]">Rata-rata: {row.avgTma} {displayUnit}</div>
-                              <div className="text-[#0b3d7a] font-semibold">Tertinggi: {row.peakTma} {displayUnit}</div>
+                              <div className="text-[#1254a1]">Rata-rata: {formatCommaDecimal(row.avgTma)} m</div>
+                              <div className="text-[#0b3d7a] font-semibold">Tertinggi: {formatCommaDecimal(row.peakTma)} m</div>
                             </div>
                           </div>
                         );

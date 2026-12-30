@@ -14,6 +14,7 @@ import {
   Waves,
   X,
 } from 'lucide-react';
+import { BrandLogos } from './BrandLogos';
 import {
   MeasurementUnit,
   type MonitoringReport,
@@ -210,6 +211,9 @@ export function ReportsTable({
     <div className="space-y-5">
       {/* Print-only official heading matching TABEL LAPORAN */}
       <div className="print-only text-center mb-4">
+        <div className="flex justify-center mb-2">
+          <BrandLogos size="sm" variant="light" />
+        </div>
         <p className="text-[10px] font-semibold tracking-wider uppercase text-black">
           PANTAU BANJIR DINAS SUMBER DAYA AIR, BINA MARGA DAN BINA KONSTRUKSI KABUPATEN PASURUAN
         </p>

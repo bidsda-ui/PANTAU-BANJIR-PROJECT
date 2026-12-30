@@ -463,12 +463,46 @@ export function getFloodStatus(tmaCm: number, limpasanCm: number): FloodStatusIn
   };
 }
 
+export function toMeters(value: number, unit: MeasurementUnit): number {
+  const safe = Number.isFinite(value) ? value : 0;
+  return unit === MeasurementUnit.CM ? safe / 100 : safe;
+}
+
+export function sanitizeCommaDecimalInput(raw: string): string {
+  // Replace typed dots with commas and keep only digits + at most one comma
+  const replaced = raw.replace(/\./g, ',').replace(/[^0-9,]/g, '');
+  const firstComma = replaced.indexOf(',');
+  if (firstComma === -1) return replaced;
+  const intPart = replaced.slice(0, firstComma);
+  const decPart = replaced.slice(firstComma + 1).replace(/,/g, '');
+  return `${intPart},${decPart}`;
+}
+
+export function parseCommaDecimal(raw: string): number {
+  const cleaned = raw.trim().replace(/\s+/g, '');
+  if (!cleaned) return Number.NaN;
+  if (!/^\d+(,\d*)?$/.test(cleaned) && !/^,\d+$/.test(cleaned)) {
+    // Allow dot fallback only if programmatic string has a single dot and no comma
+    if (/^\d+(\.\d+)?$/.test(cleaned)) {
+      return Number(cleaned);
+    }
+    return Number.NaN;
+  }
+  const normalized = cleaned.endsWith(',') ? cleaned.slice(0, -1) : cleaned.replace(',', '.');
+  const num = Number(normalized);
+  return Number.isFinite(num) ? num : Number.NaN;
+}
+
+export function formatCommaDecimal(value: number, maxFractionDigits = 2): string {
+  const safe = Number.isFinite(value) ? value : 0;
+  return new Intl.NumberFormat('id-ID', {
+    maximumFractionDigits: safe % 1 === 0 ? 0 : maxFractionDigits,
+  }).format(safe);
+}
+
 export function formatMeasurement(value: number, unit: MeasurementUnit): string {
-  const safeVal = Number.isFinite(value) ? value : 0;
-  const formatted = new Intl.NumberFormat('id-ID', {
-    maximumFractionDigits: safeVal % 1 === 0 ? 0 : 2,
-  }).format(safeVal);
-  return `${formatted} ${unit}`;
+  const meters = toMeters(value, unit);
+  return `${formatCommaDecimal(meters, 2)} m`;
 }
 
 export function formatRetentionMinutes(value?: number): string {
@@ -485,7 +519,7 @@ export function normalizeToCm(value: number, unit: MeasurementUnit): number {
 }
 
 export function clampMeasurement(raw: string | number): number {
-  const parsed = typeof raw === 'number' ? raw : Number(String(raw).replace(',', '.'));
+  const parsed = typeof raw === 'number' ? raw : parseCommaDecimal(String(raw));
   if (!Number.isFinite(parsed) || parsed < BLUEPRINT_LIMITS.MEASUREMENT_MIN) return 0;
   if (parsed > BLUEPRINT_LIMITS.MEASUREMENT_MAX) return BLUEPRINT_LIMITS.MEASUREMENT_MAX;
   return parsed;
